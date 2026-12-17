@@ -1,0 +1,19 @@
+{
+  "backend": "postgresql",
+  "engineVersion": "15.8",
+  "mainSchemaVersion": 29,
+  "mainTables": [
+    "storestate",
+    "peers",
+    "ban",
+    "quoruminfo",
+    "scpquorums",
+    "scphistory",
+    "slotstate"
+  ],
+  "storeStateKeys": {
+    "databaseschema": "29",
+    "lastclosedledgerheader": "AAAA..."
+  },
+  "source": "fixture:incompatible-downgrade-v30-to-v25-postgres"
+}

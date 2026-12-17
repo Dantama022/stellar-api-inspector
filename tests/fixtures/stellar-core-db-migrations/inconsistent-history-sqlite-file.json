@@ -1,0 +1,19 @@
+{
+  "backend": "sqlite-file",
+  "engineVersion": "3.46.0",
+  "mainSchemaVersion": 28,
+  "miscSchemaVersion": 2,
+  "miscDatabaseExists": true,
+  "mainTables": ["storestate", "ledgerheaders", "peers"],
+  "miscTables": ["storestate", "peers", "ban", "quoruminfo", "scpquorums", "scphistory", "slotstate", "bannedaccounts"],
+  "storeStateKeys": {
+    "databaseschema": "28",
+    "lastclosedledger": "oldhash"
+  },
+  "migrationHistory": [
+    { "migrationId": "main-v26", "track": "main", "fromVersion": 25, "toVersion": 26 },
+    { "migrationId": "misc-v1", "track": "misc", "fromVersion": 0, "toVersion": 1 },
+    { "migrationId": "main-v28", "track": "main", "fromVersion": 26, "toVersion": 28 }
+  ],
+  "source": "fixture:inconsistent-history-sqlite-file"
+}

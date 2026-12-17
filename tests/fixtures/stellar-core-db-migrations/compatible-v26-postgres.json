@@ -1,0 +1,27 @@
+{
+  "backend": "postgresql",
+  "engineVersion": "16.4",
+  "mainSchemaVersion": 28,
+  "mainTables": [
+    "storestate",
+    "peers",
+    "ban",
+    "quoruminfo",
+    "scpquorums",
+    "scphistory",
+    "slotstate",
+    "bannedaccounts"
+  ],
+  "storeStateKeys": {
+    "databaseschema": "28",
+    "lastclosedledgerheader": "AAAA...",
+    "historyarchivestate": "{}"
+  },
+  "migrationHistory": [
+    { "migrationId": "main-v25", "track": "main", "fromVersion": 24, "toVersion": 25 },
+    { "migrationId": "main-v26", "track": "main", "fromVersion": 25, "toVersion": 26 },
+    { "migrationId": "main-v27", "track": "main", "fromVersion": 26, "toVersion": 27 },
+    { "migrationId": "main-v28", "track": "main", "fromVersion": 27, "toVersion": 28 }
+  ],
+  "source": "fixture:compatible-v26-postgres"
+}

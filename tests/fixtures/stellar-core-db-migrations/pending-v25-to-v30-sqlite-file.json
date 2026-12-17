@@ -1,0 +1,26 @@
+{
+  "backend": "sqlite-file",
+  "engineVersion": "3.46.1",
+  "mainSchemaVersion": 25,
+  "miscDatabaseExists": false,
+  "mainTables": [
+    "storestate",
+    "ledgerheaders",
+    "publishqueue",
+    "peers",
+    "ban",
+    "quoruminfo",
+    "scpquorums",
+    "scphistory",
+    "slotstate"
+  ],
+  "storeStateKeys": {
+    "databaseschema": "25",
+    "lastclosedledger": "deadbeef"
+  },
+  "migrationHistory": [
+    { "migrationId": "main-v24", "track": "main", "fromVersion": 23, "toVersion": 24 },
+    { "migrationId": "main-v25", "track": "main", "fromVersion": 24, "toVersion": 25 }
+  ],
+  "source": "fixture:pending-v25-to-v30-sqlite-file"
+}
