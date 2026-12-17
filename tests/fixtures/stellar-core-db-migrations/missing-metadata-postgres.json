@@ -1,0 +1,7 @@
+{
+  "backend": "postgresql",
+  "engineVersion": "16.4",
+  "mainTables": ["storestate", "peers"],
+  "storeStateKeys": {},
+  "source": "fixture:missing-metadata-postgres"
+}

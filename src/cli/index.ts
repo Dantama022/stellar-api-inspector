@@ -102,6 +102,7 @@ import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analy
 import { registerWasmBinaryCommands } from './commands/wasm-binary';
 import { registerRpcDiagnosticsCommands } from './commands/rpc-diagnostics';
 import { registerTransactionHorizonDiagnosticsCommands } from './commands/transaction-horizon-diagnostics';
+import { registerDbMigrationAuditCommands } from './commands/stellar-core-db-migration-audit';
 import { registerEmeka12Commands } from './commands/emeka-12';
 import { inspectContractEnvMeta } from '../services/contract-env-meta';
 import { formatContractEnvMetaReport } from '../output/contract-env-meta-report';
@@ -4200,6 +4201,7 @@ program
   );
 
 registerEmmanuellruth55Commands(program);
+registerDbMigrationAuditCommands(program);
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {

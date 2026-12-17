@@ -1,0 +1,17 @@
+{
+  "backend": "postgresql",
+  "engineVersion": "14.12",
+  "mainSchemaVersion": 24,
+  "mainTables": [
+    "storestate",
+    "ledgerheaders",
+    "publishqueue",
+    "slotstate"
+  ],
+  "storeStateKeys": {
+    "databaseschema": "24",
+    "dbbackend": "postgresql",
+    "lastclosedledger": "deadbeef"
+  },
+  "source": "fixture:incompatible-skip-v24-to-v26-postgres"
+}
