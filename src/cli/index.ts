@@ -97,6 +97,12 @@ import {
   isValidAccountId,
 } from '../services/account-sequence-snapshot';
 import { formatSequenceSnapshotReport } from '../output/account-sequence-snapshot-report';
+import {
+  buildSignerInspectionReport,
+  fetchAccountSignerResponse,
+  isValidAccountId as isValidSignerAccountId,
+} from '../services/account-signer-inspection';
+import { formatSignerInspectionReport } from '../output/account-signer-inspection-report';
 import { auditAccountSequence } from '../inspectors/sequence-audit';
 import { formatSequenceAuditReport } from '../output/sequence-audit-report';
 import { analyzeLedgerGaps } from '../inspectors/ledger-gap-analysis';
@@ -3748,6 +3754,77 @@ program
 
       spinner.succeed('Sequence snapshot inspection complete.');
       const text = formatSequenceSnapshotReport(report);
+      writeResult(report, options, text);
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-330: Account Signer Key Type and Weight Inspector
+// ---------------------------------------------------------------------------
+program
+  .command('signer-keys <accountId>')
+  .description(
+    "List an account's signers with classified key types (Ed25519, pre-auth hash, hash-X, signed payload), encoded keys, and weights (format: G... account ID)",
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('-f, --file <path>', 'Saved Horizon account response to inspect instead of querying Horizon')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      accountId: string,
+      options: {
+        horizon: string;
+        file?: string;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const fail = (message: string): never => {
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      };
+
+      if (!isValidSignerAccountId(accountId)) {
+        fail(`Invalid account ID: ${accountId}`);
+      }
+
+      const spinner = makeSpinner(`Inspecting signers for ${accountId}...`, !!options.json).start();
+
+      let current: unknown;
+      let currentError: string | undefined;
+      if (options.file) {
+        if (!fs.existsSync(options.file)) fail(`Account response file not found: ${options.file}`);
+        try {
+          current = JSON.parse(fs.readFileSync(options.file, 'utf8')) as unknown;
+        } catch {
+          return fail(`Account response file is not valid JSON: ${options.file}`);
+        }
+      } else {
+        try {
+          current = await fetchAccountSignerResponse(options.horizon, accountId);
+        } catch (err: unknown) {
+          currentError = err instanceof Error ? err.message : String(err);
+          current = null;
+        }
+      }
+
+      const report = buildSignerInspectionReport({
+        accountId,
+        source: options.file ? 'file' : 'horizon',
+        horizonUrl: options.file ? null : options.horizon,
+        current,
+        currentError,
+      });
+
+      spinner.succeed('Signer inspection complete.');
+      const text = formatSignerInspectionReport(report);
       writeResult(report, options, text);
     },
   );
