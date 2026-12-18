@@ -28,7 +28,7 @@ function muxedOrKey(m: xdr.MuxedAccount): string | null {
   }
 }
 
-function describe(env: xdr.TransactionEnvelope): RdjTxSetEntry {
+export function describe(env: xdr.TransactionEnvelope): RdjTxSetEntry {
   const type = env.switch().name;
   if (type === 'envelopeTypeTx') {
     return { envelopeType: type, sourceAccount: muxedOrKey(env.v1().tx().sourceAccount()), innerTransaction: null };
