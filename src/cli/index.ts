@@ -151,6 +151,10 @@ import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit'
 import { registerWasmValidationAuditCommands } from './commands/wasm-validation-audit';
 import { registerWasmCompatibilityAuditCommands } from './commands/wasm-compatibility-audit';
 import { registerWasmInstructionAuditCommands } from './commands/wasm-instruction-audit';
+import { registerApiSchemaValidatorCommands } from './commands/api-schema-validator';
+import { registerDiagnosticReportTemplateCommands } from './commands/diagnostic-report-templates';
+import { registerDiagnosticReportViewerCommands } from './commands/diagnostic-report-viewer';
+import { registerUsageAnalyticsCommands } from './commands/usage-analytics';
 
 dotenv.config();
 
@@ -4200,6 +4204,26 @@ program
   );
 
 registerEmmanuellruth55Commands(program);
+
+// ---------------------------------------------------------------------------
+// ISSUE-369: API Schema Compatibility Validator
+// ---------------------------------------------------------------------------
+registerApiSchemaValidatorCommands(program);
+
+// ---------------------------------------------------------------------------
+// ISSUE-370: Diagnostic Report Templates
+// ---------------------------------------------------------------------------
+registerDiagnosticReportTemplateCommands(program);
+
+// ---------------------------------------------------------------------------
+// ISSUE-371: Interactive Diagnostic Report Viewer
+// ---------------------------------------------------------------------------
+registerDiagnosticReportViewerCommands(program);
+
+// ---------------------------------------------------------------------------
+// ISSUE-372: Local Command Usage Analytics
+// ---------------------------------------------------------------------------
+registerUsageAnalyticsCommands(program);
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {
