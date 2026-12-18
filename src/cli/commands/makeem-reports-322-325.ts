@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { loadLedgerInput } from '../../services/makeem-ledger-tx-input';
 import { analyzeResultCodes, formatResultCodeReport } from '../../services/makeem-result-code-distribution';
 import { analyzeTimeDistribution, formatTimeReport } from '../../services/makeem-tx-time-distribution';
+import { analyzeOperationCounts, formatOperationCountReport } from '../../services/makeem-tx-operation-count-distribution';
 
 function emit(data: unknown, json: boolean | undefined, text: string): void {
   process.stdout.write((json ? JSON.stringify({ ok: true, data }, null, 2) : text) + '\n');
@@ -39,5 +40,23 @@ export function registerMakeemReports322325Commands(program: Command): void {
         intervalSeconds: n(o.interval), timeZone: o.tz, ledgerFrom: n(o.ledgerFrom), ledgerTo: n(o.ledgerTo), from: n(o.from), to: n(o.to),
       });
       emit(r, o.json, formatTimeReport(r));
+    });
+
+  program
+    .command('ledger-tx-operation-count-distribution <file>')
+    .description('Report distribution of operations per transaction (fee-bump uses inner operation count)')
+    .option('--max-operations <n>', 'Protocol operation-count limit (otherwise taken from artifact; none assumed)')
+    .option('--near-limit-percent <n>', 'Percent of limit considered near-limit', '80')
+    .option('--count <counts>', 'Comma-separated operation counts to include')
+    .option('--hash <hash>', 'Only this transaction hash')
+    .option('-j, --json', 'Output raw JSON')
+    .action((file: string, o: { maxOperations?: string; nearLimitPercent: string; count?: string; hash?: string; json?: boolean }) => {
+      const r = analyzeOperationCounts(loadLedgerInput(file), {
+        maxOperations: o.maxOperations ? parseInt(o.maxOperations, 10) : undefined,
+        nearLimitPercent: parseInt(o.nearLimitPercent, 10) || 80,
+        counts: nums(o.count),
+        hash: o.hash,
+      });
+      emit(r, o.json, formatOperationCountReport(r));
     });
 }

@@ -17,3 +17,8 @@ Success codes: `txSUCCESS`, `txFEE_BUMP_INNER_SUCCESS`. Other codes in the XDR `
 `... ledger-tx-time-distribution <file> [--interval 3600|86400|N] [--tz Area/City] [--ledger-from N] [--ledger-to N] [--from unix] [--to unix] [--json]`
 
 Uses each ledger's `closeTime` (unix seconds). Bucketing is always UTC; `--tz` only changes display strings. Report includes peak/low buckets, average per bucket, gaps in supplied ledger sequences and ledgers with missing/invalid close time. Close time is ledger inclusion time, **not** transaction submission time, and results cover only the supplied ledgers.
+
+## ledger-tx-operation-count-distribution (ISSUE-324)
+`... ledger-tx-operation-count-distribution <file> [--max-operations N] [--near-limit-percent 80] [--count 1,2] [--hash H] [--json]`
+
+`operationCount` is the transaction's operation count; for `fee_bump` records it must be the inner transaction's count, and each record is counted once. The operation limit comes from `--max-operations` or the ledger's `maxOperationsPerTx`; if neither exists no limit is assumed and near-limit detection is skipped. Records with a missing/non-positive count are listed as malformed.
