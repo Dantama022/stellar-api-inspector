@@ -1008,6 +1008,17 @@ npm run dev -- protocol-upgrade-timeline 100 400 --input exported-headers.json -
 
 Transitions are reported as `confirmed` only when the transition ledger can be established; gaps produce `unresolved` transitions without a fabricated ledger. See [docs/protocol-upgrade-timeline.md](docs/protocol-upgrade-timeline.md) for input formats, output and limitations.
 
+### Signed-Payload Signer Inspection
+
+Decode and validate Ed25519 signed-payload signers (`P...`), either directly or from an account response JSON:
+
+```bash
+npm run dev -- signed-payload-signer PAYLOAD_SIGNER_STRKEY
+npm run dev -- signed-payload-signer account-response.json --json
+```
+
+The public key and payload are shown separately, with the original bytes kept as hex and base64. Weights and thresholds are not evaluated. See [docs/signed-payload-signer-inspection.md](docs/signed-payload-signer-inspection.md) for structure, finding codes and limitations.
+
 ### Soroban Transaction Inspection
 
 Inspect execution details of a Soroban transaction after submission — including execution status, ledger, return value, resource consumption, fee breakdown, contract events, and diagnostic events:
