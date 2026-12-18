@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { outputJsonError } from '../../output/json';
 import { formatPreconditions, inspectPreconditions } from '../../services/valreb-tx-preconditions';
+import { formatStrKeyInspections, inspectStrKeys } from '../../services/valreb-strkey-inspector';
 
 function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
   try {
@@ -24,4 +25,10 @@ export function registerValrebInspectors326329(program: Command): void {
     .action((xdrStr: string, o) =>
       run(o.json, () => inspectPreconditions(xdrStr, { timestamp: o.referenceTimestamp, ledger: o.referenceLedger }), formatPreconditions),
     );
+
+  program
+    .command('strkey-inspect <values...>')
+    .description('Offline StrKey validation and decoding (secret seeds are rejected and never decoded)')
+    .option('--json', 'Output JSON')
+    .action((values: string[], o) => run(o.json, () => inspectStrKeys(values), formatStrKeyInspections));
 }
