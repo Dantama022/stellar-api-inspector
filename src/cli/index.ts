@@ -53,6 +53,7 @@ import { logger } from '../utils/logger';
 import { registerRdjSavyyCommands } from './commands/rdj-savyy';
 import { validateHorizonUrl } from '../utils/urls';
 import { registerFzAuditCommands } from './commands/fz-audits';
+import { registerProtocolUpgradeTimelineCommands } from './commands/protocol-upgrade-timeline';
 import { registerFreezyyyArchCommands } from './commands/freezyyy-arch';
 import { registerRdjAuditInspectorsCommands } from './commands/rdj-audit-inspectors';
 import { LAG_WARNING_THRESHOLD } from '../utils/health-score';
@@ -410,6 +411,7 @@ program
 // ---------------------------------------------------------------------------
 registerRdjSavyyCommands(program);
 registerFzAuditCommands(program);
+registerProtocolUpgradeTimelineCommands(program);
 
 program
   .command('soroban <url>')

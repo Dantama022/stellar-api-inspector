@@ -996,6 +996,18 @@ npm run dev -- ledgers 57000000 57000010 --json
 ```
 
 **Example JSON output:**
+
+### Protocol Upgrade Timeline
+
+Report protocol-version changes recorded in ledger headers across a bounded range, from Horizon or from exported ledger header data:
+
+```bash
+npm run dev -- protocol-upgrade-timeline 57000000 57000100 -h https://horizon.stellar.org
+npm run dev -- protocol-upgrade-timeline 100 400 --input exported-headers.json --json
+```
+
+Transitions are reported as `confirmed` only when the transition ledger can be established; gaps produce `unresolved` transitions without a fabricated ledger. See [docs/protocol-upgrade-timeline.md](docs/protocol-upgrade-timeline.md) for input formats, output and limitations.
+
 ### Soroban Transaction Inspection
 
 Inspect execution details of a Soroban transaction after submission — including execution status, ledger, return value, resource consumption, fee breakdown, contract events, and diagnostic events:
