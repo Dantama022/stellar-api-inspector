@@ -1019,6 +1019,18 @@ npm run dev -- signed-payload-signer account-response.json --json
 
 The public key and payload are shown separately, with the original bytes kept as hex and base64. Weights and thresholds are not evaluated. See [docs/signed-payload-signer-inspection.md](docs/signed-payload-signer-inspection.md) for structure, finding codes and limitations.
 
+### Home Domain DNS Resolution
+
+Inspect DNS resolution (A, AAAA, CNAME) of a Stellar home domain, either supplied directly or read from an account's `home_domain` via Horizon:
+
+```bash
+npm run dev -- home-domain-dns example.com
+npm run dev -- home-domain-dns --account GABC...XYZ --horizon https://horizon.stellar.org
+npm run dev -- home-domain-dns example.com --resolver 1.1.1.1 --timeout 3000 --json
+```
+
+Results are DNS observations only. Successful resolution does not prove domain ownership or that `stellar.toml` is available or valid. See [docs/home-domain-dns.md](docs/home-domain-dns.md) for resolver behavior, timeouts, JSON output and limitations.
+
 ### Soroban Transaction Inspection
 
 Inspect execution details of a Soroban transaction after submission — including execution status, ledger, return value, resource consumption, fee breakdown, contract events, and diagnostic events:
