@@ -56,6 +56,7 @@ import { registerFzAuditCommands } from './commands/fz-audits';
 import { registerFreezyyyArchCommands } from './commands/freezyyy-arch';
 import { registerRdjAuditInspectorsCommands } from './commands/rdj-audit-inspectors';
 import { registerTxSetPhaseCommands } from './commands/tx-set-phases';
+import { registerSequenceNumberEncodingCommands } from './commands/sequence-number-encoding';
 import { LAG_WARNING_THRESHOLD } from '../utils/health-score';
 import { outputJsonError } from '../output/json';
 import { inspectSorobanContract } from '../services/soroban-contract';
@@ -931,6 +932,7 @@ program
 registerFreezyyyArchCommands(program);
 registerRdjAuditInspectorsCommands(program);
 registerTxSetPhaseCommands(program);
+registerSequenceNumberEncodingCommands(program);
 registerOgunu7747Commands(program);
 registerStellarCoreOpsCommands(program);
 registerEmeka12Commands(program);
