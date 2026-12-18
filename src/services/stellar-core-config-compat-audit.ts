@@ -73,6 +73,8 @@ export interface ParsedConfigEntry {
   value?: string;
   /** 1-based line number. */
   line: number;
+  /** TOML table the entry belongs to (e.g. "QUORUM_SET"); absent at top level. */
+  section?: string;
 }
 
 export interface ParsedConfig {
@@ -258,6 +260,7 @@ export function parseStellarCoreConfig(content: string, configPath: string): Par
   const entries: ParsedConfigEntry[] = [];
   const malformedLines: string[] = [];
   const lines = content.split(/\r?\n/);
+  let currentSection: string | undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i];
@@ -265,7 +268,11 @@ export function parseStellarCoreConfig(content: string, configPath: string): Par
     if (line === '' || line.startsWith('#') || line.startsWith(';')) continue;
 
     // TOML section headers (e.g. [[VALIDATORS]]) are structural, not KEY=value.
-    if (/^\[+.+\]+$/.test(line)) continue;
+    const sectionMatch = /^\[+(.+?)\]+$/.exec(line);
+    if (sectionMatch) {
+      currentSection = sectionMatch[1].trim();
+      continue;
+    }
 
     const eqIndex = line.indexOf('=');
     if (eqIndex <= 0) {
@@ -294,6 +301,7 @@ export function parseStellarCoreConfig(content: string, configPath: string): Par
       redacted: sensitive,
       value: sensitive ? undefined : value,
       line: i + 1,
+      section: currentSection,
     });
   }
 

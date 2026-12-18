@@ -144,6 +144,8 @@ import { inspectCoreLogs, LogLevel as CoreLogLevel } from '../services/stellar-c
 import { formatCoreLogInspectionReport } from '../output/stellar-core-log-inspection-report';
 import { auditConfigCompatibility } from '../services/stellar-core-config-compat-audit';
 import { formatConfigCompatAuditReport } from '../output/stellar-core-config-compat-audit-report';
+import { buildConfigProvenanceReport } from '../services/stellar-core-config-provenance';
+import { formatConfigProvenanceReport } from '../output/stellar-core-config-provenance-report';
 import { auditValidatorIdentity } from '../services/stellar-core-validator-identity-audit';
 import { formatValidatorIdentityAuditReport } from '../output/stellar-core-validator-identity-audit-report';
 import { registerDantama022Commands } from './commands/dantama022';
@@ -4400,6 +4402,66 @@ program
         });
         spinner.succeed('Configuration compatibility audit complete.');
         writeResult(report, options, formatConfigCompatAuditReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-312: Stellar Core Application Configuration Provenance Report
+// ---------------------------------------------------------------------------
+program
+  .command('core-provenance [configs...]')
+  .description(
+    'Report where each Stellar Core setting in the supplied configuration inputs originates (files, env-file, --conf arguments)',
+  )
+  .option('--env-file <path>', 'Dotenv-style KEY=VALUE file to inspect as environment input (the process environment is never read)')
+  .option(
+    '--cli-arg <arg>',
+    'Stellar Core command-line argument; only --conf <file> is inspected (repeatable)',
+    (value: string, previous: string[]) => previous.concat(value),
+    [] as string[],
+  )
+  .option('--section <name>', 'Only report settings in this TOML table')
+  .option('--key <name>', 'Only report the setting with this name')
+  .option('--show-values', 'Display non-sensitive values (secret values are always redacted)')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      configs: string[],
+      options: {
+        envFile?: string;
+        cliArg: string[];
+        section?: string;
+        key?: string;
+        showValues?: boolean;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const spinner = makeSpinner('Building Stellar Core configuration provenance report...', !!options.json).start();
+      try {
+        const report = buildConfigProvenanceReport({
+          configPaths: configs,
+          envFilePath: options.envFile,
+          cliArgs: options.cliArg,
+          section: options.section,
+          key: options.key,
+          showValues: options.showValues,
+        });
+        spinner.succeed('Configuration provenance report complete.');
+        writeResult(report, options, formatConfigProvenanceReport(report));
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
