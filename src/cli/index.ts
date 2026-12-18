@@ -130,6 +130,7 @@ import { auditValidatorIdentity } from '../services/stellar-core-validator-ident
 import { formatValidatorIdentityAuditReport } from '../output/stellar-core-validator-identity-audit-report';
 import { registerDantama022Commands } from './commands/dantama022';
 import { registerDantama022XdrCommands } from './commands/dantama022-xdr';
+import { registerDantama022CoreDiagnosticsCommands } from './commands/dantama022-core-diagnostics';
 import dotenv from 'dotenv';
 import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
 import { registerFrancisAssignedCommands } from './commands/francis-assigned';
@@ -255,6 +256,7 @@ registerOverlayAnalysisCommands(program);
 registerValrebAuditCommands(program);
 registerDantama022Commands(program);
 registerDantama022XdrCommands(program);
+registerDantama022CoreDiagnosticsCommands(program);
 
 
 program
