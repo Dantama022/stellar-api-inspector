@@ -812,6 +812,16 @@ npm run dev -- fee-bump <xdrBase64> --network 'Public Global Stellar Network ; S
 
 The report preserves the exact supplied XDR in JSON output and includes normalized outer and inner transaction structures, transaction preconditions, concise operation summaries, fee relationships, and signature counts. It never requests private keys, signs or modifies a transaction, or submits it to a network.
 
+### Envelope Signature Inventory
+Inventory the decorated signatures carried by a `TransactionEnvelope` entirely offline (ISSUE-340). For each collection the command reports the signature count, each signature's index, and its encoded length (raw signature bytes and base64 length). Fee-bump envelopes report the outer fee-bump signatures separately from the inner transaction signatures. Empty collections are reported explicitly, and unusually large collections (more than 10 signatures) are flagged for review without being treated as invalid.
+
+```bash
+npm run dev -- envelope-signatures <xdrBase64>
+npm run dev -- envelope-signatures <xdrBase64> --json
+```
+
+Diagnostic boundaries: this is a structural inventory only. It does not cryptographically verify signature bytes, match signature hints to accounts, evaluate signer weights or thresholds, or inspect authorization preimages. A non-zero signature count does not establish that a transaction is authorized or ready for submission. Malformed, truncated, or non-base64 input fails with an error (a JSON error envelope under `--json`).
+
 ### Ledger Header Inspection
 Retrieve and summarize information about a specific Stellar ledger using Horizon (`GET /ledgers/{sequence}`):
 
