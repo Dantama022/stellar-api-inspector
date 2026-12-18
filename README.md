@@ -835,6 +835,18 @@ npm run dev -- signature-hints <xdrBase64> --signer <G...> --json
 
 Security boundaries: a signature hint is a short, non-unique identifier. It is not cryptographic signature verification. Signature bytes are never verified against any key, and a `matched` status does not prove that a signature is valid or that the signer authorized the transaction. Ambiguous matches are reported without resolving them to a single signer. Signer weights and thresholds are not evaluated, and authorization preimages are not inspected. Invalid signer keys (including secret seeds, which are never echoed) and malformed, truncated, or non-base64 XDR fail with an actionable error (a JSON error envelope under `--json`).
 
+### Account Public Key Fingerprints
+Validate one or more Stellar account identifiers and generate a deterministic identity fingerprint for each (ISSUE-337). Identifiers are decoded with the Stellar SDK's `StrKey` utilities. The fingerprint is the SHA-256 digest (`sha256`, lowercase hex) of the raw 32-byte Ed25519 public key. The command works fully offline and never contacts a network.
+
+```bash
+npm run dev -- public-key-fingerprint <G...>
+npm run dev -- public-key-fingerprint <G...> <G...> --json
+```
+
+Batch input is reported per entry, so valid and invalid identifiers can be mixed. Identifiers that decode to identical key bytes are listed as duplicate groups, and each group states whether it is an `identical_encoding` (exact encoded-string match) or an `equivalent_encoding` (the strings differ, for example by lowercase letters or surrounding whitespace, but decode to the same key). Input is trimmed and lowercase is normalized to canonical uppercase before validation. Checksums are still enforced. Each JSON entry includes the original identifier, the normalized `G...` form, the raw public key as hex, and the fingerprint. The JSON envelope includes `fingerprintAlgorithm`. The command exits with code 1 when any entry is invalid, and reports every entry either way.
+
+Compatibility and boundaries: only `G...` Ed25519 account IDs are accepted. Muxed (`M...`) addresses are rejected rather than reduced to their underlying key, because the muxed ID makes them a distinct identifier. Contract (`C...`) and other non-account StrKey versions are rejected with a version diagnostic. Secret seeds (`S...`) are rejected before any decoding; they are shown only as `S[REDACTED]` and are never printed to stdout, logs, or JSON. A fingerprint identifies a key, not an account's existence, balance, signers, or authorization. Fingerprints are not stable across a change of hash algorithm, so compare only fingerprints produced with the same `fingerprintAlgorithm`.
+
 ### Legacy Inflation Destination Inspection
 Inspect the account-level `inflation_destination` field (ISSUE-339) from Horizon or from a historical account response fixture. The field is read from `inflation_destination`, `inflation_dest`, `inflationDestination`, or `inflationDest`, and accepts a single account object, a Horizon `_embedded.records` page containing one record, or a one-element array. The destination is validated as a Stellar Ed25519 account ID using the SDK's `StrKey` utilities; malformed values receive length, prefix, or checksum diagnostics, and secret seeds are redacted in output.
 
