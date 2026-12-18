@@ -85,6 +85,12 @@ import {
 import { runInteractiveMode } from '../prompts/main-menu';
 import { auditIssuerAuthorization } from '../inspectors/issuer-auth-audit';
 import { formatIssuerAuthAuditReport } from '../output/issuer-auth-audit-report';
+import {
+  buildIssuerAuthFlagReport,
+  fetchIssuerAccountResponse,
+  isValidIssuerId,
+} from '../services/issuer-auth-flag-transitions';
+import { formatIssuerAuthFlagTransitionReport } from '../output/issuer-auth-flag-transitions-report';
 import { auditAccountSequence } from '../inspectors/sequence-audit';
 import { formatSequenceAuditReport } from '../output/sequence-audit-report';
 import { analyzeLedgerGaps } from '../inspectors/ledger-gap-analysis';
@@ -3579,6 +3585,85 @@ program
       spinner.succeed('Issuer authorization audit complete.');
       const text = formatIssuerAuthAuditReport(result);
       writeResult(result, options, text);
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-332: Asset Authorization Flag Transition Inspector
+// ---------------------------------------------------------------------------
+program
+  .command('auth-flag-transitions <issuer>')
+  .description(
+    'Explain an issuer account authorization flags and, with --previous, the transitions between two account snapshots (format: G... issuer account ID)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('-f, --file <path>', 'Saved Horizon account response to inspect instead of querying Horizon')
+  .option('-p, --previous <path>', 'Saved earlier Horizon account response to compare against')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      issuer: string,
+      options: {
+        horizon: string;
+        file?: string;
+        previous?: string;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const fail = (message: string): never => {
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      };
+
+      if (!isValidIssuerId(issuer)) {
+        fail(`Invalid issuer account ID: ${issuer}`);
+      }
+
+      const readSaved = (path: string, label: string): unknown => {
+        if (!fs.existsSync(path)) fail(`${label} file not found: ${path}`);
+        try {
+          return JSON.parse(fs.readFileSync(path, 'utf8')) as unknown;
+        } catch {
+          return fail(`${label} file is not valid JSON: ${path}`);
+        }
+      };
+
+      const spinner = makeSpinner(`Inspecting authorization flags for ${issuer}...`, !!options.json).start();
+
+      let current: unknown;
+      let currentError: string | undefined;
+      if (options.file) {
+        current = readSaved(options.file, 'Current account response');
+      } else {
+        try {
+          current = await fetchIssuerAccountResponse(options.horizon, issuer);
+        } catch (err: unknown) {
+          currentError = err instanceof Error ? err.message : String(err);
+          current = null;
+        }
+      }
+      const previous = options.previous ? readSaved(options.previous, 'Previous account response') : undefined;
+
+      const report = buildIssuerAuthFlagReport({
+        issuer,
+        source: options.file ? 'file' : 'horizon',
+        horizonUrl: options.file ? null : options.horizon,
+        current,
+        previous,
+        currentError,
+      });
+
+      spinner.succeed('Authorization flag inspection complete.');
+      const text = formatIssuerAuthFlagTransitionReport(report);
+      writeResult(report, options, text);
     },
   );
 
