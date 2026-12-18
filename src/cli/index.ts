@@ -130,7 +130,12 @@ import { auditValidatorIdentity } from '../services/stellar-core-validator-ident
 import { formatValidatorIdentityAuditReport } from '../output/stellar-core-validator-identity-audit-report';
 import { registerDantama022Commands } from './commands/dantama022';
 import { registerDantama022XdrCommands } from './commands/dantama022-xdr';
+import { registerDantama022CoreDiagnosticsCommands } from './commands/dantama022-core-diagnostics';
 import dotenv from 'dotenv';
+import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
+import { registerFrancisAssignedCommands } from './commands/francis-assigned';
+import { registerOgunAssignedCommands } from './commands/ogun-assigned';
+import { registerUdokaAssignedCommands } from './commands/udoka-assigned';
 import { registerEmmanuellruth55Commands } from './commands/emmanuellruth55-gif';
 import { registerOgunu7747Commands } from './commands/ogunu7747';
 import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analysis';
@@ -255,6 +260,7 @@ registerOverlayAnalysisCommands(program);
 registerValrebAuditCommands(program);
 registerDantama022Commands(program);
 registerDantama022XdrCommands(program);
+registerDantama022CoreDiagnosticsCommands(program);
 
 
 program
@@ -4208,6 +4214,10 @@ registerSdkInteropCommands(program);
 registerTransactionLifecycleCommands(program);
 registerAssetVerificationProfileCommands(program);
 registerTransactionScenarioCommands(program);
+registerDevdaveAssignedCommands(program);
+registerFrancisAssignedCommands(program);
+registerOgunAssignedCommands(program);
+registerUdokaAssignedCommands(program);
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {
