@@ -95,6 +95,7 @@ import { inspectTls } from '../services/tls-inspector';
 import { registerDevMakeemCommands } from './commands/dev-makeem';
 import { registerMakeemHorizonDiagCommands } from './commands/makeem-horizon-diag';
 import { registerThanosmexcCommands } from './commands/thanosmexc';
+import { registerMakeemReports322325Commands } from './commands/makeem-reports-322-325';
 import { registerSepCompliance2Commands } from './commands/sep-compliance-2';
 import { registerSepCompliance3Commands } from './commands/sep-compliance-3';
 import { registerSepCompliance4Commands } from './commands/sep-compliance-4';
@@ -1861,6 +1862,7 @@ registerWasmInstructionAuditCommands(program);
 registerRpcDiagnosticsCommands(program);
 registerAccountAssetDiagnosticsCommands(program);
 registerThanosmexcCommands(program);
+registerMakeemReports322325Commands(program);
 
 
 
