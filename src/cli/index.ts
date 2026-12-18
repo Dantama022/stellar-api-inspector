@@ -56,6 +56,7 @@ import { registerFzAuditCommands } from './commands/fz-audits';
 import { registerFreezyyyArchCommands } from './commands/freezyyy-arch';
 import { registerFreezyyyOfflineSigningCommands } from './commands/freezyyy-offline-signing';
 import { registerFreezyyyDbMigrationCommands } from './commands/freezyyy-db-migration';
+import { registerFreezyyyFeeEstimateCommands } from './commands/freezyyy-fee-estimate';
 import { registerRdjAuditInspectorsCommands } from './commands/rdj-audit-inspectors';
 import { LAG_WARNING_THRESHOLD } from '../utils/health-score';
 import { outputJsonError } from '../output/json';
@@ -926,6 +927,7 @@ program
 registerFreezyyyArchCommands(program);
 registerFreezyyyOfflineSigningCommands(program);
 registerFreezyyyDbMigrationCommands(program);
+registerFreezyyyFeeEstimateCommands(program);
 registerRdjAuditInspectorsCommands(program);
 registerOgunu7747Commands(program);
 registerStellarCoreOpsCommands(program);
