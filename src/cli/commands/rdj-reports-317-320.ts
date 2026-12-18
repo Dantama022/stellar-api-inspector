@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import fs from 'fs';
 import { outputJsonError } from '../../output/json';
 import { decodeLedgers, LedgerTxArtifact, parseLedgerTxArtifacts } from '../../services/rdj-ledger-tx-core';
+import { analyzeSourceActivity, formatSourceActivity } from '../../services/rdj-source-account-distribution';
 import { analyzeFeeDistribution, formatFeeDistribution } from '../../services/rdj-fee-distribution';
 
 function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
@@ -36,5 +37,17 @@ export function registerRdjReports317320(program: Command): void {
         () => analyzeFeeDistribution(decodeLedgers(load(files), o.networkPassphrase, { ledger: o.ledger }), { boundaries: o.ranges, outlierThresholdPercent: o.outlierThreshold, hash: o.hash }),
         formatFeeDistribution,
       ),
+    );
+
+  program
+    .command('ledger-source-activity <artifactFiles...>')
+    .description('Transaction source account activity distribution across ledger artifacts')
+    .requiredOption('--network-passphrase <passphrase>', 'Network passphrase used to decode envelopes')
+    .option('--ledger <n>', 'Only include this ledger sequence', (v) => parseInt(v, 10))
+    .option('--account <publicKey>', 'Only report this source account')
+    .option('--top <n>', 'Limit accounts per ledger', (v) => parseInt(v, 10))
+    .option('--json', 'Output JSON')
+    .action((files: string[], o) =>
+      run(o.json, () => analyzeSourceActivity(decodeLedgers(load(files), o.networkPassphrase, { ledger: o.ledger }), { top: o.top, account: o.account }), formatSourceActivity),
     );
 }
