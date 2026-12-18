@@ -1,0 +1,27 @@
+import { Command } from 'commander';
+import { outputJsonError } from '../../output/json';
+import { formatPreconditions, inspectPreconditions } from '../../services/valreb-tx-preconditions';
+
+function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
+  try {
+    const data = fn();
+    process.stdout.write(json ? JSON.stringify({ ok: true, data }, null, 2) + '\n' : fmt(data) + '\n');
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (json) outputJsonError(msg);
+    else process.stderr.write(`Error: ${msg}\n`);
+    process.exitCode = 1;
+  }
+}
+
+export function registerValrebInspectors326329(program: Command): void {
+  program
+    .command('tx-preconditions <envelopeXdr>')
+    .description('Inspect transaction preconditions (time, ledger, min sequence, extra signers) offline')
+    .option('--reference-timestamp <unix>', 'Optional snapshot timestamp for estimate checks', (v) => parseInt(v, 10))
+    .option('--reference-ledger <n>', 'Optional snapshot ledger for estimate checks', (v) => parseInt(v, 10))
+    .option('--json', 'Output JSON')
+    .action((xdrStr: string, o) =>
+      run(o.json, () => inspectPreconditions(xdrStr, { timestamp: o.referenceTimestamp, ledger: o.referenceLedger }), formatPreconditions),
+    );
+}
