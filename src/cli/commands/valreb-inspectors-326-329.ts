@@ -1,8 +1,14 @@
 import { Command } from 'commander';
+import fs from 'fs';
 import { outputJsonError } from '../../output/json';
 import { formatPreconditions, inspectPreconditions } from '../../services/valreb-tx-preconditions';
 import { formatStrKeyInspections, inspectStrKeys } from '../../services/valreb-strkey-inspector';
 import { formatAuthPreimage, inspectAuthPreimage } from '../../services/valreb-auth-preimage';
+import {
+  analyzeOperationSources,
+  formatOperationSources,
+  parseLedgerArtifacts,
+} from '../../services/valreb-op-source-distribution';
 
 function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
   try {
@@ -40,5 +46,25 @@ export function registerValrebInspectors326329(program: Command): void {
     .option('--json', 'Output JSON')
     .action((xdrStr: string, o) =>
       run(o.json, () => inspectAuthPreimage(xdrStr, o.networkPassphrase), formatAuthPreimage),
+    );
+
+  program
+    .command('op-source-distribution <artifactFiles...>')
+    .description('Operation source account distribution across ledger artifacts ({ledger, transactions:[envelopeXdr]} JSON)')
+    .requiredOption('--network-passphrase <passphrase>', 'Network passphrase used to decode envelopes')
+    .option('--account <publicKey>', 'Only report this effective source account')
+    .option('--ledger <n>', 'Only include this ledger sequence', (v) => parseInt(v, 10))
+    .option('--json', 'Output JSON')
+    .action((files: string[], o) =>
+      run(
+        o.json,
+        () =>
+          analyzeOperationSources(
+            files.flatMap((f) => parseLedgerArtifacts(fs.readFileSync(f, 'utf8'))),
+            o.networkPassphrase,
+            { account: o.account, ledger: o.ledger },
+          ),
+        formatOperationSources,
+      ),
     );
 }
