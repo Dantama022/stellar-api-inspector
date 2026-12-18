@@ -822,6 +822,19 @@ npm run dev -- envelope-signatures <xdrBase64> --json
 
 Diagnostic boundaries: this is a structural inventory only. It does not cryptographically verify signature bytes, match signature hints to accounts, evaluate signer weights or thresholds, or inspect authorization preimages. A non-zero signature count does not establish that a transaction is authorized or ready for submission. Malformed, truncated, or non-base64 input fails with an error (a JSON error envelope under `--json`).
 
+### Signature Hint Inspection
+Extract the decorated signature hints carried by a `TransactionEnvelope` entirely offline (ISSUE-338). For each signature the command reports its index, the exact 4 hint bytes as hex, and its raw signature length. Fee-bump envelopes list outer fee-bump signatures and inner transaction signatures in separate collections. Duplicate hints within a collection are reported.
+
+Pass one or more `-s, --signer <G...>` public keys to compare hints. A signer's expected hint is derived with the Stellar SDK (the last four bytes of its Ed25519 public key). Each signature is classified as `matched` (exactly one supplied signer shares its hint), `ambiguous` (several supplied signers share it), or `unmatched`. Supplied signers that share a hint with each other are listed explicitly.
+
+```bash
+npm run dev -- signature-hints <xdrBase64>
+npm run dev -- signature-hints <xdrBase64> --signer <G...> --signer <G...>
+npm run dev -- signature-hints <xdrBase64> --signer <G...> --json
+```
+
+Security boundaries: a signature hint is a short, non-unique identifier. It is not cryptographic signature verification. Signature bytes are never verified against any key, and a `matched` status does not prove that a signature is valid or that the signer authorized the transaction. Ambiguous matches are reported without resolving them to a single signer. Signer weights and thresholds are not evaluated, and authorization preimages are not inspected. Invalid signer keys (including secret seeds, which are never echoed) and malformed, truncated, or non-base64 XDR fail with an actionable error (a JSON error envelope under `--json`).
+
 ### Legacy Inflation Destination Inspection
 Inspect the account-level `inflation_destination` field (ISSUE-339) from Horizon or from a historical account response fixture. The field is read from `inflation_destination`, `inflation_dest`, `inflationDestination`, or `inflationDest`, and accepts a single account object, a Horizon `_embedded.records` page containing one record, or a one-element array. The destination is validated as a Stellar Ed25519 account ID using the SDK's `StrKey` utilities; malformed values receive length, prefix, or checksum diagnostics, and secret seeds are redacted in output.
 
