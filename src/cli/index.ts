@@ -91,6 +91,12 @@ import {
   isValidIssuerId,
 } from '../services/issuer-auth-flag-transitions';
 import { formatIssuerAuthFlagTransitionReport } from '../output/issuer-auth-flag-transitions-report';
+import {
+  buildSequenceSnapshotReport,
+  fetchAccountSequenceResponse,
+  isValidAccountId,
+} from '../services/account-sequence-snapshot';
+import { formatSequenceSnapshotReport } from '../output/account-sequence-snapshot-report';
 import { auditAccountSequence } from '../inspectors/sequence-audit';
 import { formatSequenceAuditReport } from '../output/sequence-audit-report';
 import { analyzeLedgerGaps } from '../inspectors/ledger-gap-analysis';
@@ -3663,6 +3669,85 @@ program
 
       spinner.succeed('Authorization flag inspection complete.');
       const text = formatIssuerAuthFlagTransitionReport(report);
+      writeResult(report, options, text);
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-331: Account Sequence Ledger Reference Inspector
+// ---------------------------------------------------------------------------
+program
+  .command('sequence-snapshot <accountId>')
+  .description(
+    'Explain an account sequence number and its Horizon ledger reference and, with --previous, compare two account snapshots (format: G... account ID)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('-f, --file <path>', 'Saved Horizon account response to inspect instead of querying Horizon')
+  .option('-p, --previous <path>', 'Saved earlier Horizon account response to compare against')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      accountId: string,
+      options: {
+        horizon: string;
+        file?: string;
+        previous?: string;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const fail = (message: string): never => {
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      };
+
+      if (!isValidAccountId(accountId)) {
+        fail(`Invalid account ID: ${accountId}`);
+      }
+
+      const readSaved = (path: string, label: string): unknown => {
+        if (!fs.existsSync(path)) fail(`${label} file not found: ${path}`);
+        try {
+          return JSON.parse(fs.readFileSync(path, 'utf8')) as unknown;
+        } catch {
+          return fail(`${label} file is not valid JSON: ${path}`);
+        }
+      };
+
+      const spinner = makeSpinner(`Inspecting sequence snapshot for ${accountId}...`, !!options.json).start();
+
+      let current: unknown;
+      let currentError: string | undefined;
+      if (options.file) {
+        current = readSaved(options.file, 'Current account response');
+      } else {
+        try {
+          current = await fetchAccountSequenceResponse(options.horizon, accountId);
+        } catch (err: unknown) {
+          currentError = err instanceof Error ? err.message : String(err);
+          current = null;
+        }
+      }
+      const previous = options.previous ? readSaved(options.previous, 'Previous account response') : undefined;
+
+      const report = buildSequenceSnapshotReport({
+        accountId,
+        source: options.file ? 'file' : 'horizon',
+        horizonUrl: options.file ? null : options.horizon,
+        current,
+        previous,
+        currentError,
+      });
+
+      spinner.succeed('Sequence snapshot inspection complete.');
+      const text = formatSequenceSnapshotReport(report);
       writeResult(report, options, text);
     },
   );
