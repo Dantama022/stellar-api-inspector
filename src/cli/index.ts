@@ -132,6 +132,7 @@ import { registerDantama022Commands } from './commands/dantama022';
 import { registerDantama022XdrCommands } from './commands/dantama022-xdr';
 import { registerDantama022CoreDiagnosticsCommands } from './commands/dantama022-core-diagnostics';
 import { registerIssue340Commands } from './commands/issue-340';
+import { registerIssue339Commands } from './commands/issue-339';
 import dotenv from 'dotenv';
 import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
 import { registerFrancisAssignedCommands } from './commands/francis-assigned';
@@ -259,6 +260,7 @@ registerDantama022Commands(program);
 registerDantama022XdrCommands(program);
 registerDantama022CoreDiagnosticsCommands(program);
 registerIssue340Commands(program);
+registerIssue339Commands(program);
 
 
 program

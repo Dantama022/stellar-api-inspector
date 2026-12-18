@@ -822,6 +822,16 @@ npm run dev -- envelope-signatures <xdrBase64> --json
 
 Diagnostic boundaries: this is a structural inventory only. It does not cryptographically verify signature bytes, match signature hints to accounts, evaluate signer weights or thresholds, or inspect authorization preimages. A non-zero signature count does not establish that a transaction is authorized or ready for submission. Malformed, truncated, or non-base64 input fails with an error (a JSON error envelope under `--json`).
 
+### Legacy Inflation Destination Inspection
+Inspect the account-level `inflation_destination` field (ISSUE-339) from Horizon or from a historical account response fixture. The field is read from `inflation_destination`, `inflation_dest`, `inflationDestination`, or `inflationDest`, and accepts a single account object, a Horizon `_embedded.records` page containing one record, or a one-element array. The destination is validated as a Stellar Ed25519 account ID using the SDK's `StrKey` utilities; malformed values receive length, prefix, or checksum diagnostics, and secret seeds are redacted in output.
+
+```bash
+npm run dev -- inflation-destination <accountId>
+npm run dev -- inflation-destination --file ./fixtures/historical-account.json --json
+```
+
+Every result is labelled as a legacy, inactive mechanism. Inflation was deactivated in protocol version 12, so a configured destination does not enable inflation rewards. A missing field is reported as `absent` and is not an error, since modern Horizon responses usually omit it. Validation checks format and checksum only; it does not confirm that the destination account exists.
+
 ### Ledger Header Inspection
 Retrieve and summarize information about a specific Stellar ledger using Horizon (`GET /ledgers/{sequence}`):
 
