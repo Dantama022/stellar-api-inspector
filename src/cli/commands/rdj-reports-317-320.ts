@@ -3,6 +3,7 @@ import fs from 'fs';
 import { outputJsonError } from '../../output/json';
 import { decodeLedgers, LedgerTxArtifact, parseLedgerTxArtifacts } from '../../services/rdj-ledger-tx-core';
 import { analyzeSourceActivity, formatSourceActivity } from '../../services/rdj-source-account-distribution';
+import { analyzeMemoDistribution, formatMemoDistribution } from '../../services/rdj-memo-distribution';
 import { analyzeFeeDistribution, formatFeeDistribution } from '../../services/rdj-fee-distribution';
 
 function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
@@ -49,5 +50,18 @@ export function registerRdjReports317320(program: Command): void {
     .option('--json', 'Output JSON')
     .action((files: string[], o) =>
       run(o.json, () => analyzeSourceActivity(decodeLedgers(load(files), o.networkPassphrase, { ledger: o.ledger }), { top: o.top, account: o.account }), formatSourceActivity),
+    );
+
+  program
+    .command('ledger-memo-distribution <artifactFiles...>')
+    .description('Memo type and value distribution across ledger artifacts (raw values hidden by default)')
+    .requiredOption('--network-passphrase <passphrase>', 'Network passphrase used to decode envelopes')
+    .option('--ledger <n>', 'Only include this ledger sequence', (v) => parseInt(v, 10))
+    .option('--memo-type <type>', 'Only include this memo type (none, text, id, hash, return)')
+    .option('--value-mode <mode>', 'fingerprint (default), redacted or raw', 'fingerprint')
+    .option('--top <n>', 'Limit value rows per ledger', (v) => parseInt(v, 10))
+    .option('--json', 'Output JSON')
+    .action((files: string[], o) =>
+      run(o.json, () => analyzeMemoDistribution(decodeLedgers(load(files), o.networkPassphrase, { ledger: o.ledger }), { valueMode: o.valueMode, memoType: o.memoType, top: o.top }), formatMemoDistribution),
     );
 }
