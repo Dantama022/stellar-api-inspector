@@ -14,3 +14,4 @@ Fetches account transactions from Horizon (ascending), summarizes sequence min/m
 
 ## tx-memo-encoding <xdr>
 Decodes the memo (NONE, TEXT, ID, HASH, RETURN) from v0, v1 or fee-bump envelopes. TEXT is limited to 28 bytes, ID is exact unsigned 64-bit, HASH/RETURN must be 32 bytes. Encoding only; no inference about payment intent.
+Reports the memo's own XDR (`memoXdr`, base64 of the `Memo` union, not the envelope), hex of the exact bytes, and for TEXT both `byteLength` (UTF-8 bytes) and `characterCount` (Unicode code points). Malformed or truncated base64/XDR yields `MALFORMED_BASE64` or `INVALID_XDR`. Limitation: `characterCount` counts code points, not grapheme clusters, so combined emoji may count more than once.
