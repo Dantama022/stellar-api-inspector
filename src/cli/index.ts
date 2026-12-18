@@ -131,6 +131,10 @@ import { formatValidatorIdentityAuditReport } from '../output/stellar-core-valid
 import { registerDantama022Commands } from './commands/dantama022';
 import { registerDantama022XdrCommands } from './commands/dantama022-xdr';
 import dotenv from 'dotenv';
+import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
+import { registerFrancisAssignedCommands } from './commands/francis-assigned';
+import { registerOgunAssignedCommands } from './commands/ogun-assigned';
+import { registerUdokaAssignedCommands } from './commands/udoka-assigned';
 import { registerEmmanuellruth55Commands } from './commands/emmanuellruth55-gif';
 import { registerOgunu7747Commands } from './commands/ogunu7747';
 import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analysis';
@@ -4200,6 +4204,10 @@ program
   );
 
 registerEmmanuellruth55Commands(program);
+registerDevdaveAssignedCommands(program);
+registerFrancisAssignedCommands(program);
+registerOgunAssignedCommands(program);
+registerUdokaAssignedCommands(program);
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {
