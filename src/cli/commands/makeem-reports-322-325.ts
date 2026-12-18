@@ -3,6 +3,7 @@ import { loadLedgerInput } from '../../services/makeem-ledger-tx-input';
 import { analyzeResultCodes, formatResultCodeReport } from '../../services/makeem-result-code-distribution';
 import { analyzeTimeDistribution, formatTimeReport } from '../../services/makeem-tx-time-distribution';
 import { analyzeOperationCounts, formatOperationCountReport } from '../../services/makeem-tx-operation-count-distribution';
+import { analyzeFeeByEnvelopeType, formatFeeEnvelopeReport } from '../../services/makeem-fee-by-envelope-type';
 
 function emit(data: unknown, json: boolean | undefined, text: string): void {
   process.stdout.write((json ? JSON.stringify({ ok: true, data }, null, 2) : text) + '\n');
@@ -58,5 +59,16 @@ export function registerMakeemReports322325Commands(program: Command): void {
         hash: o.hash,
       });
       emit(r, o.json, formatOperationCountReport(r));
+    });
+
+  program
+    .command('ledger-tx-fee-by-envelope-type <file>')
+    .description('Compare charged fee distributions across transaction envelope types (fee-bumps counted once)')
+    .option('--type <types>', 'Comma-separated envelope types (tx_v0, tx, fee_bump)')
+    .option('--ledger <seqs>', 'Comma-separated ledger sequences to include')
+    .option('-j, --json', 'Output raw JSON')
+    .action((file: string, o: { type?: string; ledger?: string; json?: boolean }) => {
+      const r = analyzeFeeByEnvelopeType(loadLedgerInput(file), { envelopeTypes: o.type?.split(','), ledgers: nums(o.ledger) });
+      emit(r, o.json, formatFeeEnvelopeReport(r));
     });
 }

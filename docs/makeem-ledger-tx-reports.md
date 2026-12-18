@@ -22,3 +22,8 @@ Uses each ledger's `closeTime` (unix seconds). Bucketing is always UTC; `--tz` o
 `... ledger-tx-operation-count-distribution <file> [--max-operations N] [--near-limit-percent 80] [--count 1,2] [--hash H] [--json]`
 
 `operationCount` is the transaction's operation count; for `fee_bump` records it must be the inner transaction's count, and each record is counted once. The operation limit comes from `--max-operations` or the ledger's `maxOperationsPerTx`; if neither exists no limit is assumed and near-limit detection is skipped. Records with a missing/non-positive count are listed as malformed.
+
+## ledger-tx-fee-by-envelope-type (ISSUE-325)
+`... ledger-tx-fee-by-envelope-type <file> [--type tx,fee_bump] [--ledger 1,2] [--json]`
+
+Envelope types: `tx_v0`, `tx`, `fee_bump` (others reported as unsupported). Fees are stroops. Only `feeCharged` counts toward statistics; `feeBid` is summed separately and a record with only a bid is flagged `ambiguous_fee`. A fee-bump record is one transaction counted with its outer charged fee; any inner fee fields are ignored, so nothing is double-counted. Shares are relative to total charged fees across included categories.
