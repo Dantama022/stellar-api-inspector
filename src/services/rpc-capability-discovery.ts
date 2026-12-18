@@ -130,6 +130,46 @@ export interface CapabilityReport {
   summary: { supported: number; unsupported: number; inconclusive: number };
 }
 
+export interface CapabilityCheckResult {
+  endpoint: string;
+  method: string;
+  capability?: string;
+  supported: boolean;
+  status: CapabilityStatus;
+  reason: string;
+  inconclusiveReason?: InconclusiveReason;
+  httpStatus?: number;
+  rpcErrorCode?: number;
+}
+
+/**
+ * Lightweight capability check for a single RPC method, used by the failover
+ * executor to confirm a candidate endpoint supports the required method before
+ * retrying. Reuses the same classification rules as full discovery.
+ */
+export async function checkRpcMethodCapability(
+  endpoint: string,
+  method: string,
+  opts: { timeoutMs?: number; fetchFn?: RpcFetch; registry?: RpcMethodSpec[] } = {},
+): Promise<CapabilityCheckResult> {
+  const timeoutMs = opts.timeoutMs ?? 10000;
+  const registry = opts.registry ?? RPC_METHOD_REGISTRY;
+  const spec = registry.find((s) => s.method === method) ?? { method, capability: method };
+  const outcome = await rpcCall(endpoint, spec.method, spec.params, timeoutMs, opts.fetchFn);
+  const result = classifyOutcome(spec, outcome);
+  return {
+    endpoint,
+    method: spec.method,
+    capability: spec.capability,
+    supported: result.status === 'supported',
+    status: result.status,
+    reason: result.reason,
+    inconclusiveReason: result.inconclusiveReason,
+    httpStatus: result.httpStatus,
+    rpcErrorCode: result.rpcErrorCode,
+  };
+}
+
 export async function discoverRpcCapabilities(
   endpoint: string,
   opts: { timeoutMs?: number; fetchFn?: RpcFetch; registry?: RpcMethodSpec[] } = {},

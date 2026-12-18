@@ -151,6 +151,7 @@ import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit'
 import { registerWasmValidationAuditCommands } from './commands/wasm-validation-audit';
 import { registerWasmCompatibilityAuditCommands } from './commands/wasm-compatibility-audit';
 import { registerWasmInstructionAuditCommands } from './commands/wasm-instruction-audit';
+import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
 
 dotenv.config();
 
@@ -4200,6 +4201,7 @@ program
   );
 
 registerEmmanuellruth55Commands(program);
+registerNetworkDiagnosticsCommands(program);
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {

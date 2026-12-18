@@ -48,6 +48,23 @@ export interface NetworkIdentityReport {
   reported: { passphrase?: string; networkId?: string; protocolVersion?: number };
   checks: IdentityCheck[];
   error?: string;
+  /** True when the endpoint can be used as a failover candidate for the expected network. */
+  eligible?: boolean;
+  /** Short human-readable reason when the endpoint is rejected as a candidate. */
+  rejectionReason?: string;
+}
+
+/**
+ * Result of validating an endpoint as a failover candidate for a network profile.
+ * Intended to be consumed by the endpoint failover executor.
+ */
+export interface FailoverCandidateValidation {
+  endpoint: string;
+  networkId?: string;
+  eligible: boolean;
+  status: IdentityStatus;
+  rejectionReason?: string;
+  report: NetworkIdentityReport;
 }
 
 export const sha256Hex = (s: string): string => createHash('sha256').update(s).digest('hex');
@@ -95,13 +112,76 @@ export async function verifyNetworkIdentity(
     : checks.length > 0 && checks.every((c) => c.status === 'match')
       ? 'match'
       : 'inconclusive';
-  return { endpoint, status, reported, checks };
+  const eligible = status === 'match';
+  const rejectionReason = eligible
+    ? undefined
+    : status === 'mismatch'
+      ? 'Endpoint reported a different network identity than expected'
+      : 'Endpoint network identity could not be verified';
+  return { endpoint, status, reported, checks, eligible, rejectionReason };
+}
+
+/**
+ * Validate an endpoint as a failover candidate for the given expected network.
+ * Never throws: transport/identity failures yield an ineligible result so the
+ * failover executor can move on to the next configured endpoint.
+ */
+export async function validateFailoverCandidate(
+  endpoint: string,
+  expected: ExpectedNetwork,
+  opts: { timeoutMs?: number; fetchFn?: RpcFetch; networkId?: string } = {},
+): Promise<FailoverCandidateValidation> {
+  let report: NetworkIdentityReport;
+  try {
+    report = await verifyNetworkIdentity(endpoint, expected, opts);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    report = {
+      endpoint,
+      status: 'inconclusive',
+      reported: {},
+      checks: [],
+      error: message,
+      eligible: false,
+      rejectionReason: `Identity verification failed: ${message}`,
+    };
+  }
+  const eligible = report.status === 'match';
+  return {
+    endpoint,
+    networkId: opts.networkId,
+    eligible,
+    status: report.status,
+    rejectionReason: eligible
+      ? undefined
+      : report.rejectionReason ?? (report.error ? `Identity verification failed: ${report.error}` : 'Endpoint network identity could not be verified'),
+    report,
+  };
+}
+
+/**
+ * Validate a list of candidate endpoints, preserving configuration order.
+ * Ineligible candidates are returned with reasons rather than dropped so the
+ * failover executor can record every attempt for diagnostics.
+ */
+export async function validateFailoverCandidates(
+  endpoints: string[],
+  expected: ExpectedNetwork,
+  opts: { timeoutMs?: number; fetchFn?: RpcFetch; networkId?: string } = {},
+): Promise<FailoverCandidateValidation[]> {
+  const results: FailoverCandidateValidation[] = [];
+  for (const endpoint of endpoints) {
+    results.push(await validateFailoverCandidate(endpoint, expected, opts));
+  }
+  return results;
 }
 
 export function formatNetworkIdentityReports(reports: NetworkIdentityReport[]): string {
   const lines: string[] = [];
   for (const r of reports) {
     lines.push(`Endpoint: ${r.endpoint}`, `  Status: ${r.status.toUpperCase()}`);
+    if (r.eligible !== undefined) lines.push(`  Failover candidate: ${r.eligible ? 'eligible' : 'rejected'}`);
+    if (r.rejectionReason) lines.push(`  Rejection reason: ${r.rejectionReason}`);
     if (r.error) lines.push(`  Error: ${r.error}`);
     lines.push(`  Reported passphrase: ${r.reported.passphrase ?? 'n/a'}`);
     lines.push(`  Reported network id: ${r.reported.networkId ?? 'n/a'}`);
@@ -111,4 +191,8 @@ export function formatNetworkIdentityReports(reports: NetworkIdentityReport[]): 
     }
   }
   return lines.join('\n');
+}
+
+export function formatFailoverCandidateValidations(validations: FailoverCandidateValidation[]): string {
+  return formatNetworkIdentityReports(validations.map((v) => v.report));
 }
