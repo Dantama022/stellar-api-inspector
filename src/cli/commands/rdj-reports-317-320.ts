@@ -4,6 +4,7 @@ import { outputJsonError } from '../../output/json';
 import { decodeLedgers, LedgerTxArtifact, parseLedgerTxArtifacts } from '../../services/rdj-ledger-tx-core';
 import { analyzeSourceActivity, formatSourceActivity } from '../../services/rdj-source-account-distribution';
 import { analyzeMemoDistribution, formatMemoDistribution } from '../../services/rdj-memo-distribution';
+import { analyzeEnvelopeTypes, formatEnvelopeTypes } from '../../services/rdj-envelope-type-distribution';
 import { analyzeFeeDistribution, formatFeeDistribution } from '../../services/rdj-fee-distribution';
 
 function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
@@ -63,5 +64,17 @@ export function registerRdjReports317320(program: Command): void {
     .option('--json', 'Output JSON')
     .action((files: string[], o) =>
       run(o.json, () => analyzeMemoDistribution(decodeLedgers(load(files), o.networkPassphrase, { ledger: o.ledger }), { valueMode: o.valueMode, memoType: o.memoType, top: o.top }), formatMemoDistribution),
+    );
+
+  program
+    .command('ledger-envelope-types <artifactFiles...>')
+    .description('Transaction envelope type distribution across ledger artifacts')
+    .requiredOption('--network-passphrase <passphrase>', 'Network passphrase used to decode envelopes')
+    .option('--ledger <n>', 'Only include this ledger sequence', (v) => parseInt(v, 10))
+    .option('--envelope-type <type>', 'Only include this outer envelope type')
+    .option('--include-hashes', 'Include transaction hashes per envelope type')
+    .option('--json', 'Output JSON')
+    .action((files: string[], o) =>
+      run(o.json, () => analyzeEnvelopeTypes(decodeLedgers(load(files), o.networkPassphrase, { ledger: o.ledger }), { envelopeType: o.envelopeType, includeHashes: o.includeHashes }), formatEnvelopeTypes),
     );
 }
