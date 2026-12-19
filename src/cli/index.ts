@@ -144,6 +144,12 @@ import { registerFrancisAssignedCommands } from './commands/francis-assigned';
 import { registerOgunAssignedCommands } from './commands/ogun-assigned';
 import { registerUdokaAssignedCommands } from './commands/udoka-assigned';
 import { registerEmmanuellruth55Commands } from './commands/emmanuellruth55-gif';
+import { assessRecoveryReadiness } from '../services/recovery-readiness';
+import { formatRecoveryReadinessReport } from '../output/recovery-readiness-report';
+import { analyzeTransactionDependencyGraph } from '../services/transaction-dependency-graph';
+import { formatDependencyGraphReport } from '../output/transaction-dependency-graph-report';
+import { attributeWorkflowCosts } from '../services/workflow-cost-attribution';
+import { formatWorkflowCostReport } from '../output/workflow-cost-attribution-report';
 import { registerOgunu7747Commands } from './commands/ogunu7747';
 import { registerLedgerOperationTypeDistributionCommands } from './commands/ledger-operation-type-distribution';
 import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analysis';
@@ -4228,6 +4234,197 @@ registerDevdaveAssignedCommands(program);
 registerFrancisAssignedCommands(program);
 registerOgunAssignedCommands(program);
 registerUdokaAssignedCommands(program);
+
+// ---------------------------------------------------------------------------
+// ISSUE-377: Stellar Account Recovery Readiness Assessment
+// ---------------------------------------------------------------------------
+program
+  .command('recovery-readiness <accountId>')
+  .description(
+    'Read-only assessment of whether an account satisfies a developer-defined recovery policy (ISSUE-377)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('--policy <path>', 'Path to a JSON file defining the recovery policy requirements')
+  .option('--min-weight <weight>', 'Minimum total signer weight required for recovery')
+  .option('--min-signers <count>', 'Minimum number of distinct recovery participants required')
+  .option('--require-multisig', 'Require a multi-participant signer arrangement')
+  .option('--recovery-service <path>', 'Optional JSON file with externally supplied recovery-service configuration')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .action(
+    async (
+      accountId: string,
+      options: {
+        horizon: string;
+        policy?: string;
+        minWeight?: string;
+        minSigners?: string;
+        requireMultisig?: boolean;
+        recoveryService?: string;
+        json?: boolean;
+        output?: string;
+      },
+    ) => {
+      if (options.json) logger.setJsonMode(true);
+
+      if (!accountId) {
+        const message = 'Provide an account ID to assess.';
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+
+      const spinner = makeSpinner(
+        `Assessing recovery readiness for ${accountId}...`,
+        !!options.json,
+      ).start();
+
+      try {
+        const report = await assessRecoveryReadiness({
+          horizonUrl: options.horizon,
+          accountId,
+          policyFile: options.policy,
+          minWeight: options.minWeight !== undefined ? Number(options.minWeight) : undefined,
+          minSigners: options.minSigners !== undefined ? Number(options.minSigners) : undefined,
+          requireMultisig: options.requireMultisig,
+          recoveryServiceFile: options.recoveryService,
+        });
+        spinner.succeed('Recovery readiness assessment complete.');
+        writeResult(report, options, formatRecoveryReadinessReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-378: Stellar Transaction Dependency Graph Analysis
+// ---------------------------------------------------------------------------
+program
+  .command('tx-dependency-graph [inputs...]')
+  .description(
+    'Analyze dependencies between multiple transactions as a directed graph (ISSUE-378)',
+  )
+  .option('--envelope <path>', 'Transaction envelope file (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--description <path>', 'Transaction description JSON file (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--account-state <path>', 'Optional account-state context JSON file')
+  .option('--workflow-context <path>', 'Optional workflow context JSON file')
+  .option('--visualization', 'Include visualization-compatible graph export')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .action(
+    async (
+      inputs: string[],
+      options: {
+        envelope: string[];
+        description: string[];
+        accountState?: string;
+        workflowContext?: string;
+        visualization?: boolean;
+        json?: boolean;
+        output?: string;
+      },
+    ) => {
+      if (options.json) logger.setJsonMode(true);
+
+      const allInputs = [...(inputs ?? []), ...(options.envelope ?? []), ...(options.description ?? [])];
+      if (allInputs.length === 0) {
+        const message = 'Provide at least one transaction envelope or description input.';
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+
+      const spinner = makeSpinner(
+        `Analyzing dependency graph for ${allInputs.length} transaction input(s)...`,
+        !!options.json,
+      ).start();
+
+      try {
+        const report = await analyzeTransactionDependencyGraph({
+          inputs: allInputs,
+          envelopes: options.envelope,
+          descriptions: options.description,
+          accountStateFile: options.accountState,
+          workflowContextFile: options.workflowContext,
+          includeVisualization: options.visualization,
+        });
+        spinner.succeed('Transaction dependency graph analysis complete.');
+        writeResult(report, options, formatDependencyGraphReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-379: Stellar Transaction Cost Attribution Across Workflow Steps
+// ---------------------------------------------------------------------------
+program
+  .command('workflow-cost-attribution [inputs...]')
+  .description(
+    'Attribute transaction fees and Soroban resource costs across a workflow (ISSUE-379)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('--hash <hash>', 'Transaction hash (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--record <path>', 'Transaction record JSON file (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--stage <label>', 'Workflow stage label mapping (repeatable, format txHash=stage)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .action(
+    async (
+      inputs: string[],
+      options: {
+        horizon: string;
+        hash: string[];
+        record: string[];
+        stage: string[];
+        json?: boolean;
+        output?: string;
+      },
+    ) => {
+      if (options.json) logger.setJsonMode(true);
+
+      const allInputs = [...(inputs ?? []), ...(options.hash ?? []), ...(options.record ?? [])];
+      if (allInputs.length === 0) {
+        const message = 'Provide at least one transaction hash or transaction record.';
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+
+      const spinner = makeSpinner(
+        `Attributing costs across ${allInputs.length} transaction input(s)...`,
+        !!options.json,
+      ).start();
+
+      try {
+        const report = await attributeWorkflowCosts({
+          horizonUrl: options.horizon,
+          inputs: allInputs,
+          hashes: options.hash,
+          records: options.record,
+          stageLabels: options.stage,
+        });
+        spinner.succeed('Workflow cost attribution complete.');
+        writeResult(report, options, formatWorkflowCostReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {
