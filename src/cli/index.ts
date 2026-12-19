@@ -36,6 +36,7 @@ import { registerOverlayBatchInspectionCommands } from './commands/overlay-batch
 import { registerLedgerOverlayInspectionCommands } from './commands/ledger-overlay-inspection';
 import { registerOverlayFixtureWasmCommands } from './commands/overlay-fixture-wasm';
 import { registerOverlayAnalysisCommands } from './commands/overlay-analysis';
+import { registerRdjReports317320 } from './commands/rdj-reports-317-320';
 import { registerValrebAuditCommands } from './commands/valreb-audits';
 import { decodeTransactionEnvelope } from '../inspectors/decode';
 import { analyzeFeeBumpTransaction } from '../inspectors/fee-bump';
@@ -255,6 +256,7 @@ registerOverlayBatchInspectionCommands(program);
 registerLedgerOverlayInspectionCommands(program);
 registerOverlayFixtureWasmCommands(program);
 registerOverlayAnalysisCommands(program);
+registerRdjReports317320(program);
 registerValrebAuditCommands(program);
 registerDantama022Commands(program);
 registerDantama022XdrCommands(program);
