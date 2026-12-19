@@ -1,0 +1,1 @@
+[{"coreVersion":"test-2","backends":["postgres","sqlite"],"expectedSchemaVersion":12,"minUpgradableSchemaVersion":10,"reference":"test fixture rule (not real Core data)"}]

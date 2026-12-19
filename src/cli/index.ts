@@ -31,10 +31,12 @@ import { fetchOrderBook } from '../inspectors/orderbook';
 import { runHealthDashboard } from '../inspectors/health';
 import { parseAsset } from '../utils/assets';
 import { registerValreb001Commands } from './commands/valreb001';
+import { registerValrebInspectors326329 } from './commands/valreb-inspectors-326-329';
 import { registerOverlayBatchInspectionCommands } from './commands/overlay-batch-inspection';
 import { registerLedgerOverlayInspectionCommands } from './commands/ledger-overlay-inspection';
 import { registerOverlayFixtureWasmCommands } from './commands/overlay-fixture-wasm';
 import { registerOverlayAnalysisCommands } from './commands/overlay-analysis';
+import { registerRdjReports317320 } from './commands/rdj-reports-317-320';
 import { registerValrebAuditCommands } from './commands/valreb-audits';
 import { decodeTransactionEnvelope } from '../inspectors/decode';
 import { analyzeFeeBumpTransaction } from '../inspectors/fee-bump';
@@ -54,6 +56,10 @@ import { registerRdjSavyyCommands } from './commands/rdj-savyy';
 import { validateHorizonUrl } from '../utils/urls';
 import { registerFzAuditCommands } from './commands/fz-audits';
 import { registerFreezyyyArchCommands } from './commands/freezyyy-arch';
+import { registerFreezyyyOfflineSigningCommands } from './commands/freezyyy-offline-signing';
+import { registerFreezyyyDbMigrationCommands } from './commands/freezyyy-db-migration';
+import { registerFreezyyyFeeEstimateCommands } from './commands/freezyyy-fee-estimate';
+import { registerFreezyyyPeerCompatCommands } from './commands/freezyyy-peer-compat';
 import { registerRdjAuditInspectorsCommands } from './commands/rdj-audit-inspectors';
 import { LAG_WARNING_THRESHOLD } from '../utils/health-score';
 import { outputJsonError } from '../output/json';
@@ -95,6 +101,7 @@ import { inspectTls } from '../services/tls-inspector';
 import { registerDevMakeemCommands } from './commands/dev-makeem';
 import { registerMakeemHorizonDiagCommands } from './commands/makeem-horizon-diag';
 import { registerThanosmexcCommands } from './commands/thanosmexc';
+import { registerMakeemReports322325Commands } from './commands/makeem-reports-322-325';
 import { registerSepCompliance2Commands } from './commands/sep-compliance-2';
 import { registerSepCompliance3Commands } from './commands/sep-compliance-3';
 import { registerSepCompliance4Commands } from './commands/sep-compliance-4';
@@ -130,9 +137,21 @@ import { auditValidatorIdentity } from '../services/stellar-core-validator-ident
 import { formatValidatorIdentityAuditReport } from '../output/stellar-core-validator-identity-audit-report';
 import { registerDantama022Commands } from './commands/dantama022';
 import { registerDantama022XdrCommands } from './commands/dantama022-xdr';
+import { registerDantama022CoreDiagnosticsCommands } from './commands/dantama022-core-diagnostics';
 import dotenv from 'dotenv';
+import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
+import { registerFrancisAssignedCommands } from './commands/francis-assigned';
+import { registerOgunAssignedCommands } from './commands/ogun-assigned';
+import { registerUdokaAssignedCommands } from './commands/udoka-assigned';
 import { registerEmmanuellruth55Commands } from './commands/emmanuellruth55-gif';
+import { assessRecoveryReadiness } from '../services/recovery-readiness';
+import { formatRecoveryReadinessReport } from '../output/recovery-readiness-report';
+import { analyzeTransactionDependencyGraph } from '../services/transaction-dependency-graph';
+import { formatDependencyGraphReport } from '../output/transaction-dependency-graph-report';
+import { attributeWorkflowCosts } from '../services/workflow-cost-attribution';
+import { formatWorkflowCostReport } from '../output/workflow-cost-attribution-report';
 import { registerOgunu7747Commands } from './commands/ogunu7747';
+import { registerLedgerOperationTypeDistributionCommands } from './commands/ledger-operation-type-distribution';
 import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analysis';
 import { registerWasmBinaryCommands } from './commands/wasm-binary';
 import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit';
@@ -155,6 +174,11 @@ import { registerApiSchemaValidatorCommands } from './commands/api-schema-valida
 import { registerDiagnosticReportTemplateCommands } from './commands/diagnostic-report-templates';
 import { registerDiagnosticReportViewerCommands } from './commands/diagnostic-report-viewer';
 import { registerUsageAnalyticsCommands } from './commands/usage-analytics';
+import { registerSdkInteropCommands } from './commands/sdk-interop';
+import { registerTransactionLifecycleCommands } from './commands/transaction-lifecycle';
+import { registerAssetVerificationProfileCommands } from './commands/asset-verification-profiles';
+import { registerTransactionScenarioCommands } from './commands/transaction-scenarios';
+import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
 
 dotenv.config();
 
@@ -248,13 +272,16 @@ function writeResult(
 // 1. Horizon Endpoint Checker
 // ---------------------------------------------------------------------------
 registerValreb001Commands(program);
+registerValrebInspectors326329(program);
 registerOverlayBatchInspectionCommands(program);
 registerLedgerOverlayInspectionCommands(program);
 registerOverlayFixtureWasmCommands(program);
 registerOverlayAnalysisCommands(program);
+registerRdjReports317320(program);
 registerValrebAuditCommands(program);
 registerDantama022Commands(program);
 registerDantama022XdrCommands(program);
+registerDantama022CoreDiagnosticsCommands(program);
 
 
 program
@@ -926,6 +953,10 @@ program
   );
 
 registerFreezyyyArchCommands(program);
+registerFreezyyyOfflineSigningCommands(program);
+registerFreezyyyDbMigrationCommands(program);
+registerFreezyyyFeeEstimateCommands(program);
+registerFreezyyyPeerCompatCommands(program);
 registerRdjAuditInspectorsCommands(program);
 registerOgunu7747Commands(program);
 registerStellarCoreOpsCommands(program);
@@ -1865,6 +1896,7 @@ registerWasmInstructionAuditCommands(program);
 registerRpcDiagnosticsCommands(program);
 registerAccountAssetDiagnosticsCommands(program);
 registerThanosmexcCommands(program);
+registerMakeemReports322325Commands(program);
 
 
 
@@ -4204,6 +4236,207 @@ program
   );
 
 registerEmmanuellruth55Commands(program);
+registerSdkInteropCommands(program);
+registerTransactionLifecycleCommands(program);
+registerAssetVerificationProfileCommands(program);
+registerTransactionScenarioCommands(program);
+registerLedgerOperationTypeDistributionCommands(program);
+registerNetworkDiagnosticsCommands(program);
+registerDevdaveAssignedCommands(program);
+registerFrancisAssignedCommands(program);
+registerOgunAssignedCommands(program);
+registerUdokaAssignedCommands(program);
+
+// ---------------------------------------------------------------------------
+// ISSUE-377: Stellar Account Recovery Readiness Assessment
+// ---------------------------------------------------------------------------
+program
+  .command('recovery-readiness <accountId>')
+  .description(
+    'Read-only assessment of whether an account satisfies a developer-defined recovery policy (ISSUE-377)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('--policy <path>', 'Path to a JSON file defining the recovery policy requirements')
+  .option('--min-weight <weight>', 'Minimum total signer weight required for recovery')
+  .option('--min-signers <count>', 'Minimum number of distinct recovery participants required')
+  .option('--require-multisig', 'Require a multi-participant signer arrangement')
+  .option('--recovery-service <path>', 'Optional JSON file with externally supplied recovery-service configuration')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .action(
+    async (
+      accountId: string,
+      options: {
+        horizon: string;
+        policy?: string;
+        minWeight?: string;
+        minSigners?: string;
+        requireMultisig?: boolean;
+        recoveryService?: string;
+        json?: boolean;
+        output?: string;
+      },
+    ) => {
+      if (options.json) logger.setJsonMode(true);
+
+      if (!accountId) {
+        const message = 'Provide an account ID to assess.';
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+
+      const spinner = makeSpinner(
+        `Assessing recovery readiness for ${accountId}...`,
+        !!options.json,
+      ).start();
+
+      try {
+        const report = await assessRecoveryReadiness({
+          horizonUrl: options.horizon,
+          accountId,
+          policyFile: options.policy,
+          minWeight: options.minWeight !== undefined ? Number(options.minWeight) : undefined,
+          minSigners: options.minSigners !== undefined ? Number(options.minSigners) : undefined,
+          requireMultisig: options.requireMultisig,
+          recoveryServiceFile: options.recoveryService,
+        });
+        spinner.succeed('Recovery readiness assessment complete.');
+        writeResult(report, options, formatRecoveryReadinessReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-378: Stellar Transaction Dependency Graph Analysis
+// ---------------------------------------------------------------------------
+program
+  .command('tx-dependency-graph [inputs...]')
+  .description(
+    'Analyze dependencies between multiple transactions as a directed graph (ISSUE-378)',
+  )
+  .option('--envelope <path>', 'Transaction envelope file (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--description <path>', 'Transaction description JSON file (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--account-state <path>', 'Optional account-state context JSON file')
+  .option('--workflow-context <path>', 'Optional workflow context JSON file')
+  .option('--visualization', 'Include visualization-compatible graph export')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .action(
+    async (
+      inputs: string[],
+      options: {
+        envelope: string[];
+        description: string[];
+        accountState?: string;
+        workflowContext?: string;
+        visualization?: boolean;
+        json?: boolean;
+        output?: string;
+      },
+    ) => {
+      if (options.json) logger.setJsonMode(true);
+
+      const allInputs = [...(inputs ?? []), ...(options.envelope ?? []), ...(options.description ?? [])];
+      if (allInputs.length === 0) {
+        const message = 'Provide at least one transaction envelope or description input.';
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+
+      const spinner = makeSpinner(
+        `Analyzing dependency graph for ${allInputs.length} transaction input(s)...`,
+        !!options.json,
+      ).start();
+
+      try {
+        const report = await analyzeTransactionDependencyGraph({
+          inputs: allInputs,
+          envelopes: options.envelope,
+          descriptions: options.description,
+          accountStateFile: options.accountState,
+          workflowContextFile: options.workflowContext,
+          includeVisualization: options.visualization,
+        });
+        spinner.succeed('Transaction dependency graph analysis complete.');
+        writeResult(report, options, formatDependencyGraphReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-379: Stellar Transaction Cost Attribution Across Workflow Steps
+// ---------------------------------------------------------------------------
+program
+  .command('workflow-cost-attribution [inputs...]')
+  .description(
+    'Attribute transaction fees and Soroban resource costs across a workflow (ISSUE-379)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('--hash <hash>', 'Transaction hash (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--record <path>', 'Transaction record JSON file (repeatable)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('--stage <label>', 'Workflow stage label mapping (repeatable, format txHash=stage)', (v: string, prev: string[]) => prev.concat(v), [] as string[])
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .action(
+    async (
+      inputs: string[],
+      options: {
+        horizon: string;
+        hash: string[];
+        record: string[];
+        stage: string[];
+        json?: boolean;
+        output?: string;
+      },
+    ) => {
+      if (options.json) logger.setJsonMode(true);
+
+      const allInputs = [...(inputs ?? []), ...(options.hash ?? []), ...(options.record ?? [])];
+      if (allInputs.length === 0) {
+        const message = 'Provide at least one transaction hash or transaction record.';
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+
+      const spinner = makeSpinner(
+        `Attributing costs across ${allInputs.length} transaction input(s)...`,
+        !!options.json,
+      ).start();
+
+      try {
+        const report = await attributeWorkflowCosts({
+          horizonUrl: options.horizon,
+          inputs: allInputs,
+          hashes: options.hash,
+          records: options.record,
+          stageLabels: options.stage,
+        });
+        spinner.succeed('Workflow cost attribution complete.');
+        writeResult(report, options, formatWorkflowCostReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
 
 // ---------------------------------------------------------------------------
 // ISSUE-369: API Schema Compatibility Validator
