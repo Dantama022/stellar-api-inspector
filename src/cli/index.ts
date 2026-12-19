@@ -170,6 +170,10 @@ import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit'
 import { registerWasmValidationAuditCommands } from './commands/wasm-validation-audit';
 import { registerWasmCompatibilityAuditCommands } from './commands/wasm-compatibility-audit';
 import { registerWasmInstructionAuditCommands } from './commands/wasm-instruction-audit';
+import { registerSdkInteropCommands } from './commands/sdk-interop';
+import { registerTransactionLifecycleCommands } from './commands/transaction-lifecycle';
+import { registerAssetVerificationProfileCommands } from './commands/asset-verification-profiles';
+import { registerTransactionScenarioCommands } from './commands/transaction-scenarios';
 import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
 
 dotenv.config();
@@ -4228,6 +4232,10 @@ program
   );
 
 registerEmmanuellruth55Commands(program);
+registerSdkInteropCommands(program);
+registerTransactionLifecycleCommands(program);
+registerAssetVerificationProfileCommands(program);
+registerTransactionScenarioCommands(program);
 registerLedgerOperationTypeDistributionCommands(program);
 registerNetworkDiagnosticsCommands(program);
 registerDevdaveAssignedCommands(program);
