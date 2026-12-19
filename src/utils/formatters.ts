@@ -809,3 +809,215 @@ export function formatJsonRpcFindingRows(
   }
   return rows;
 }
+
+/**
+ * Format the schema identifier and version metadata for a schema validation
+ * result so users can tell exactly which schema was applied.
+ */
+export function formatSchemaValidationMetadataRows(metadata: {
+  schemaId?: string;
+  schemaVersion?: string | number;
+  mode?: string;
+  valid?: boolean;
+  path?: string;
+}): string[][] {
+  const rows: string[][] = [['Field', 'Value']];
+  rows.push(['Schema ID', displayValue(metadata.schemaId)]);
+  rows.push(['Schema Version', displayValue(metadata.schemaVersion)]);
+  rows.push(['Validation Mode', displayValue(metadata.mode)]);
+  rows.push(['Valid', metadata.valid === undefined ? UNKNOWN_VALUE : String(metadata.valid)]);
+  if (metadata.path !== undefined) {
+    rows.push(['Response Path', displayValue(metadata.path)]);
+  }
+  return rows;
+}
+
+/**
+ * Format schema validation findings (missing fields, type mismatches, and
+ * structural inconsistencies). Findings are distinct from unknown fields.
+ */
+export function formatSchemaValidationFindingRows(
+  findings: Array<{
+    severity?: string;
+    code?: string;
+    path?: string;
+    message: string;
+    expected?: string;
+    actual?: string;
+  }>
+): string[][] {
+  const rows: string[][] = [['Severity', 'Code', 'Path', 'Expected', 'Actual', 'Finding']];
+  if (findings.length === 0) {
+    rows.push(['info', '-', '-', '-', '-', 'No schema validation findings reported']);
+    return rows;
+  }
+  for (const finding of findings) {
+    rows.push([
+      displayValue(finding.severity ?? 'error'),
+      displayValue(finding.code),
+      displayValue(finding.path),
+      displayValue(finding.expected),
+      displayValue(finding.actual),
+      finding.message,
+    ]);
+  }
+  return rows;
+}
+
+/**
+ * Format unexpected additional fields reported separately from validation
+ * failures. These are informational in forward-compatible mode and errors in
+ * strict mode.
+ */
+export function formatSchemaUnknownFieldRows(
+  unknownFields: Array<{
+    path?: string;
+    field?: string;
+    severity?: string;
+    message?: string;
+  }>
+): string[][] {
+  const rows: string[][] = [['Path', 'Field', 'Severity', 'Message']];
+  if (unknownFields.length === 0) {
+    rows.push(['-', '-', 'info', 'No unexpected additional fields reported']);
+    return rows;
+  }
+  for (const field of unknownFields) {
+    rows.push([
+      displayValue(field.path),
+      displayValue(field.field),
+      displayValue(field.severity ?? 'info'),
+      displayValue(field.message),
+    ]);
+  }
+  return rows;
+}
+
+/**
+ * Format a rendered diagnostic report template section for terminal display.
+ */
+export function formatReportTemplateSectionRows(section: {
+  title?: string;
+  template?: string;
+  format?: string;
+  content?: string;
+  error?: string;
+}): string[][] {
+  const rows: string[][] = [['Field', 'Value']];
+  rows.push(['Template', displayValue(section.template)]);
+  rows.push(['Format', displayValue(section.format ?? 'markdown')]);
+  if (section.title !== undefined) {
+    rows.push(['Section', displayValue(section.title)]);
+  }
+  if (section.error !== undefined) {
+    rows.push(['Error', displayValue(section.error)]);
+  } else {
+    rows.push(['Content', displayValue(section.content)]);
+  }
+  return rows;
+}
+
+/**
+ * Format the startup status of the local interactive report viewer, including
+ * loopback binding information and port-conflict diagnostics.
+ */
+export function formatReportViewerStartupRows(status: {
+  url?: string;
+  host?: string;
+  port?: number;
+  reportPath?: string;
+  bound?: boolean;
+  portConflict?: boolean;
+  message?: string;
+}): string[][] {
+  const rows: string[][] = [['Field', 'Value']];
+  rows.push(['Report Path', displayValue(status.reportPath)]);
+  rows.push(['Host', displayValue(status.host ?? '127.0.0.1')]);
+  rows.push(['Port', status.port === undefined ? UNKNOWN_VALUE : String(status.port)]);
+  rows.push(['URL', displayValue(status.url)]);
+  rows.push(['Bound', status.bound === undefined ? UNKNOWN_VALUE : String(status.bound)]);
+  rows.push([
+    'Port Conflict',
+    status.portConflict === undefined ? UNKNOWN_VALUE : String(status.portConflict),
+  ]);
+  rows.push(['Message', displayValue(status.message)]);
+  return rows;
+}
+
+/**
+ * Format aggregated local command usage analytics summaries.
+ */
+export function formatAnalyticsSummaryRows(summary: {
+  command?: string;
+  executions?: number;
+  successes?: number;
+  failures?: number;
+  cancelled?: number;
+  averageDurationMs?: number | null;
+  minDurationMs?: number | null;
+  maxDurationMs?: number | null;
+}): string[][] {
+  const rows: string[][] = [['Metric', 'Value']];
+  rows.push(['Command', displayValue(summary.command)]);
+  rows.push([
+    'Executions',
+    summary.executions === undefined ? UNKNOWN_VALUE : String(summary.executions),
+  ]);
+  rows.push(['Successes', summary.successes === undefined ? UNKNOWN_VALUE : String(summary.successes)]);
+  rows.push(['Failures', summary.failures === undefined ? UNKNOWN_VALUE : String(summary.failures)]);
+  rows.push(['Cancelled', summary.cancelled === undefined ? UNKNOWN_VALUE : String(summary.cancelled)]);
+  rows.push([
+    'Average Duration',
+    summary.averageDurationMs === undefined || summary.averageDurationMs === null
+      ? UNKNOWN_VALUE
+      : `${summary.averageDurationMs.toFixed(2)} ms`,
+  ]);
+  rows.push([
+    'Minimum Duration',
+    summary.minDurationMs === undefined || summary.minDurationMs === null
+      ? UNKNOWN_VALUE
+      : `${summary.minDurationMs.toFixed(2)} ms`,
+  ]);
+  rows.push([
+    'Maximum Duration',
+    summary.maxDurationMs === undefined || summary.maxDurationMs === null
+      ? UNKNOWN_VALUE
+      : `${summary.maxDurationMs.toFixed(2)} ms`,
+  ]);
+  return rows;
+}
+
+/**
+ * Format a table of per-command analytics frequency and outcome counts.
+ */
+export function formatAnalyticsCommandFrequencyRows(
+  entries: Array<{
+    command: string;
+    executions: number;
+    successes?: number;
+    failures?: number;
+    cancelled?: number;
+    averageDurationMs?: number | null;
+  }>
+): string[][] {
+  const rows: string[][] = [
+    ['Command', 'Executions', 'Successes', 'Failures', 'Cancelled', 'Average Duration'],
+  ];
+  if (entries.length === 0) {
+    rows.push(['No recorded commands', '-', '-', '-', '-', '-']);
+    return rows;
+  }
+  for (const entry of entries) {
+    rows.push([
+      displayValue(entry.command),
+      String(entry.executions),
+      entry.successes === undefined ? UNKNOWN_VALUE : String(entry.successes),
+      entry.failures === undefined ? UNKNOWN_VALUE : String(entry.failures),
+      entry.cancelled === undefined ? UNKNOWN_VALUE : String(entry.cancelled),
+      entry.averageDurationMs === undefined || entry.averageDurationMs === null
+        ? UNKNOWN_VALUE
+        : `${entry.averageDurationMs.toFixed(2)} ms`,
+    ]);
+  }
+  return rows;
+}

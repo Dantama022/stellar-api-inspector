@@ -21,6 +21,12 @@ export interface JsonErrorEnvelope {
 export type JsonEnvelope<T> = JsonSuccessEnvelope<T> | JsonErrorEnvelope;
 
 /**
+ * Serialize any structured value to a pretty-printed JSON string.
+ * Shared by structured outputs (schema validation results, template report
+ * metadata, viewer payloads, analytics exports) so formatting stays consistent.
+ */
+export function serializeJson(value: unknown, pretty = true): string {
+  return JSON.stringify(value, null, pretty ? 2 : undefined);
  * Structured response size diagnostics (ISSUE-366).
  *
  * Units: all sizes are reported in bytes. `compressedBytes` is only present
@@ -207,7 +213,24 @@ export function sanitizeDiagnosticsForJson(
  */
 export function outputJson<T>(data: T): void {
   const envelope: JsonSuccessEnvelope<T> = { ok: true, data };
-  process.stdout.write(JSON.stringify(envelope, null, 2) + '\n');
+  process.stdout.write(serializeJson(envelope) + '\n');
+}
+
+/**
+ * Serialize a successful result to a JSON envelope string without writing it.
+ * Useful for tests and for callers that need to embed the envelope elsewhere.
+ */
+export function formatJsonSuccess<T>(data: T): string {
+  const envelope: JsonSuccessEnvelope<T> = { ok: true, data };
+  return serializeJson(envelope);
+}
+
+/**
+ * Serialize an error to a JSON error envelope string without writing it.
+ */
+export function formatJsonError(message: string, exitCode = 1): string {
+  const envelope: JsonErrorEnvelope = { ok: false, error: message, code: exitCode };
+  return serializeJson(envelope);
 }
 
 /**
@@ -230,8 +253,7 @@ export function outputJsonWithDiagnostics<T>(
  * machine-readable output on the same stream.
  */
 export function outputJsonError(message: string, exitCode = 1): never {
-  const envelope: JsonErrorEnvelope = { ok: false, error: message, code: exitCode };
-  process.stdout.write(JSON.stringify(envelope, null, 2) + '\n');
+  process.stdout.write(formatJsonError(message, exitCode) + '\n');
   try {
     process.exit(exitCode);
   } catch {
