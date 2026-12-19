@@ -61,6 +61,8 @@ import { registerFreezyyyDbMigrationCommands } from './commands/freezyyy-db-migr
 import { registerFreezyyyFeeEstimateCommands } from './commands/freezyyy-fee-estimate';
 import { registerFreezyyyPeerCompatCommands } from './commands/freezyyy-peer-compat';
 import { registerRdjAuditInspectorsCommands } from './commands/rdj-audit-inspectors';
+import { registerTxSetPhaseCommands } from './commands/tx-set-phases';
+import { registerSequenceNumberEncodingCommands } from './commands/sequence-number-encoding';
 import { LAG_WARNING_THRESHOLD } from '../utils/health-score';
 import { outputJsonError } from '../output/json';
 import { inspectSorobanContract } from '../services/soroban-contract';
@@ -958,6 +960,8 @@ registerFreezyyyDbMigrationCommands(program);
 registerFreezyyyFeeEstimateCommands(program);
 registerFreezyyyPeerCompatCommands(program);
 registerRdjAuditInspectorsCommands(program);
+registerTxSetPhaseCommands(program);
+registerSequenceNumberEncodingCommands(program);
 registerOgunu7747Commands(program);
 registerStellarCoreOpsCommands(program);
 registerEmeka12Commands(program);
