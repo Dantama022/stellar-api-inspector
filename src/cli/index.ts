@@ -145,6 +145,7 @@ import { registerOgunAssignedCommands } from './commands/ogun-assigned';
 import { registerUdokaAssignedCommands } from './commands/udoka-assigned';
 import { registerEmmanuellruth55Commands } from './commands/emmanuellruth55-gif';
 import { registerOgunu7747Commands } from './commands/ogunu7747';
+import { registerLedgerOperationTypeDistributionCommands } from './commands/ledger-operation-type-distribution';
 import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analysis';
 import { registerWasmBinaryCommands } from './commands/wasm-binary';
 import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit';
@@ -4221,6 +4222,7 @@ program
   );
 
 registerEmmanuellruth55Commands(program);
+registerLedgerOperationTypeDistributionCommands(program);
 registerNetworkDiagnosticsCommands(program);
 registerDevdaveAssignedCommands(program);
 registerFrancisAssignedCommands(program);
