@@ -167,6 +167,7 @@ import { registerIssue340Commands } from './commands/issue-340';
 import { registerIssue339Commands } from './commands/issue-339';
 import { registerIssue338Commands } from './commands/issue-338';
 import { registerIssue337Commands } from './commands/issue-337';
+import { registerIssue438Commands } from './commands/issue-438';
 import dotenv from 'dotenv';
 import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
 import { registerFrancisAssignedCommands } from './commands/francis-assigned';
@@ -315,6 +316,7 @@ registerIssue340Commands(program);
 registerIssue339Commands(program);
 registerIssue338Commands(program);
 registerIssue337Commands(program);
+registerIssue438Commands(program);
 
 
 program
