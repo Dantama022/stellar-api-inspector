@@ -31,10 +31,12 @@ import { fetchOrderBook } from '../inspectors/orderbook';
 import { runHealthDashboard } from '../inspectors/health';
 import { parseAsset } from '../utils/assets';
 import { registerValreb001Commands } from './commands/valreb001';
+import { registerValrebInspectors326329 } from './commands/valreb-inspectors-326-329';
 import { registerOverlayBatchInspectionCommands } from './commands/overlay-batch-inspection';
 import { registerLedgerOverlayInspectionCommands } from './commands/ledger-overlay-inspection';
 import { registerOverlayFixtureWasmCommands } from './commands/overlay-fixture-wasm';
 import { registerOverlayAnalysisCommands } from './commands/overlay-analysis';
+import { registerRdjReports317320 } from './commands/rdj-reports-317-320';
 import { registerValrebAuditCommands } from './commands/valreb-audits';
 import { decodeTransactionEnvelope } from '../inspectors/decode';
 import { analyzeFeeBumpTransaction } from '../inspectors/fee-bump';
@@ -54,6 +56,10 @@ import { registerRdjSavyyCommands } from './commands/rdj-savyy';
 import { validateHorizonUrl } from '../utils/urls';
 import { registerFzAuditCommands } from './commands/fz-audits';
 import { registerFreezyyyArchCommands } from './commands/freezyyy-arch';
+import { registerFreezyyyOfflineSigningCommands } from './commands/freezyyy-offline-signing';
+import { registerFreezyyyDbMigrationCommands } from './commands/freezyyy-db-migration';
+import { registerFreezyyyFeeEstimateCommands } from './commands/freezyyy-fee-estimate';
+import { registerFreezyyyPeerCompatCommands } from './commands/freezyyy-peer-compat';
 import { registerRdjAuditInspectorsCommands } from './commands/rdj-audit-inspectors';
 import { LAG_WARNING_THRESHOLD } from '../utils/health-score';
 import { outputJsonError } from '../output/json';
@@ -95,6 +101,7 @@ import { inspectTls } from '../services/tls-inspector';
 import { registerDevMakeemCommands } from './commands/dev-makeem';
 import { registerMakeemHorizonDiagCommands } from './commands/makeem-horizon-diag';
 import { registerThanosmexcCommands } from './commands/thanosmexc';
+import { registerMakeemReports322325Commands } from './commands/makeem-reports-322-325';
 import { registerSepCompliance2Commands } from './commands/sep-compliance-2';
 import { registerSepCompliance3Commands } from './commands/sep-compliance-3';
 import { registerSepCompliance4Commands } from './commands/sep-compliance-4';
@@ -157,6 +164,7 @@ import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit'
 import { registerWasmValidationAuditCommands } from './commands/wasm-validation-audit';
 import { registerWasmCompatibilityAuditCommands } from './commands/wasm-compatibility-audit';
 import { registerWasmInstructionAuditCommands } from './commands/wasm-instruction-audit';
+import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
 
 dotenv.config();
 
@@ -250,10 +258,12 @@ function writeResult(
 // 1. Horizon Endpoint Checker
 // ---------------------------------------------------------------------------
 registerValreb001Commands(program);
+registerValrebInspectors326329(program);
 registerOverlayBatchInspectionCommands(program);
 registerLedgerOverlayInspectionCommands(program);
 registerOverlayFixtureWasmCommands(program);
 registerOverlayAnalysisCommands(program);
+registerRdjReports317320(program);
 registerValrebAuditCommands(program);
 registerDantama022Commands(program);
 registerDantama022XdrCommands(program);
@@ -929,6 +939,10 @@ program
   );
 
 registerFreezyyyArchCommands(program);
+registerFreezyyyOfflineSigningCommands(program);
+registerFreezyyyDbMigrationCommands(program);
+registerFreezyyyFeeEstimateCommands(program);
+registerFreezyyyPeerCompatCommands(program);
 registerRdjAuditInspectorsCommands(program);
 registerOgunu7747Commands(program);
 registerStellarCoreOpsCommands(program);
@@ -1868,6 +1882,7 @@ registerWasmInstructionAuditCommands(program);
 registerRpcDiagnosticsCommands(program);
 registerAccountAssetDiagnosticsCommands(program);
 registerThanosmexcCommands(program);
+registerMakeemReports322325Commands(program);
 
 
 
@@ -4208,6 +4223,7 @@ program
 
 registerEmmanuellruth55Commands(program);
 registerLedgerOperationTypeDistributionCommands(program);
+registerNetworkDiagnosticsCommands(program);
 registerDevdaveAssignedCommands(program);
 registerFrancisAssignedCommands(program);
 registerOgunAssignedCommands(program);
