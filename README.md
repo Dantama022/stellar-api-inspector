@@ -812,6 +812,51 @@ npm run dev -- fee-bump <xdrBase64> --network 'Public Global Stellar Network ; S
 
 The report preserves the exact supplied XDR in JSON output and includes normalized outer and inner transaction structures, transaction preconditions, concise operation summaries, fee relationships, and signature counts. It never requests private keys, signs or modifies a transaction, or submits it to a network.
 
+### Envelope Signature Inventory
+Inventory the decorated signatures carried by a `TransactionEnvelope` entirely offline (ISSUE-340). For each collection the command reports the signature count, each signature's index, and its encoded length (raw signature bytes and base64 length). Fee-bump envelopes report the outer fee-bump signatures separately from the inner transaction signatures. Empty collections are reported explicitly, and unusually large collections (more than 10 signatures) are flagged for review without being treated as invalid.
+
+```bash
+npm run dev -- envelope-signatures <xdrBase64>
+npm run dev -- envelope-signatures <xdrBase64> --json
+```
+
+Diagnostic boundaries: this is a structural inventory only. It does not cryptographically verify signature bytes, match signature hints to accounts, evaluate signer weights or thresholds, or inspect authorization preimages. A non-zero signature count does not establish that a transaction is authorized or ready for submission. Malformed, truncated, or non-base64 input fails with an error (a JSON error envelope under `--json`).
+
+### Signature Hint Inspection
+Extract the decorated signature hints carried by a `TransactionEnvelope` entirely offline (ISSUE-338). For each signature the command reports its index, the exact 4 hint bytes as hex, and its raw signature length. Fee-bump envelopes list outer fee-bump signatures and inner transaction signatures in separate collections. Duplicate hints within a collection are reported.
+
+Pass one or more `-s, --signer <G...>` public keys to compare hints. A signer's expected hint is derived with the Stellar SDK (the last four bytes of its Ed25519 public key). Each signature is classified as `matched` (exactly one supplied signer shares its hint), `ambiguous` (several supplied signers share it), or `unmatched`. Supplied signers that share a hint with each other are listed explicitly.
+
+```bash
+npm run dev -- signature-hints <xdrBase64>
+npm run dev -- signature-hints <xdrBase64> --signer <G...> --signer <G...>
+npm run dev -- signature-hints <xdrBase64> --signer <G...> --json
+```
+
+Security boundaries: a signature hint is a short, non-unique identifier. It is not cryptographic signature verification. Signature bytes are never verified against any key, and a `matched` status does not prove that a signature is valid or that the signer authorized the transaction. Ambiguous matches are reported without resolving them to a single signer. Signer weights and thresholds are not evaluated, and authorization preimages are not inspected. Invalid signer keys (including secret seeds, which are never echoed) and malformed, truncated, or non-base64 XDR fail with an actionable error (a JSON error envelope under `--json`).
+
+### Account Public Key Fingerprints
+Validate one or more Stellar account identifiers and generate a deterministic identity fingerprint for each (ISSUE-337). Identifiers are decoded with the Stellar SDK's `StrKey` utilities. The fingerprint is the SHA-256 digest (`sha256`, lowercase hex) of the raw 32-byte Ed25519 public key. The command works fully offline and never contacts a network.
+
+```bash
+npm run dev -- public-key-fingerprint <G...>
+npm run dev -- public-key-fingerprint <G...> <G...> --json
+```
+
+Batch input is reported per entry, so valid and invalid identifiers can be mixed. Identifiers that decode to identical key bytes are listed as duplicate groups, and each group states whether it is an `identical_encoding` (exact encoded-string match) or an `equivalent_encoding` (the strings differ, for example by lowercase letters or surrounding whitespace, but decode to the same key). Input is trimmed and lowercase is normalized to canonical uppercase before validation. Checksums are still enforced. Each JSON entry includes the original identifier, the normalized `G...` form, the raw public key as hex, and the fingerprint. The JSON envelope includes `fingerprintAlgorithm`. The command exits with code 1 when any entry is invalid, and reports every entry either way.
+
+Compatibility and boundaries: only `G...` Ed25519 account IDs are accepted. Muxed (`M...`) addresses are rejected rather than reduced to their underlying key, because the muxed ID makes them a distinct identifier. Contract (`C...`) and other non-account StrKey versions are rejected with a version diagnostic. Secret seeds (`S...`) are rejected before any decoding; they are shown only as `S[REDACTED]` and are never printed to stdout, logs, or JSON. A fingerprint identifies a key, not an account's existence, balance, signers, or authorization. Fingerprints are not stable across a change of hash algorithm, so compare only fingerprints produced with the same `fingerprintAlgorithm`.
+
+### Legacy Inflation Destination Inspection
+Inspect the account-level `inflation_destination` field (ISSUE-339) from Horizon or from a historical account response fixture. The field is read from `inflation_destination`, `inflation_dest`, `inflationDestination`, or `inflationDest`, and accepts a single account object, a Horizon `_embedded.records` page containing one record, or a one-element array. The destination is validated as a Stellar Ed25519 account ID using the SDK's `StrKey` utilities; malformed values receive length, prefix, or checksum diagnostics, and secret seeds are redacted in output.
+
+```bash
+npm run dev -- inflation-destination <accountId>
+npm run dev -- inflation-destination --file ./fixtures/historical-account.json --json
+```
+
+Every result is labelled as a legacy, inactive mechanism. Inflation was deactivated in protocol version 12, so a configured destination does not enable inflation rewards. A missing field is reported as `absent` and is not an error, since modern Horizon responses usually omit it. Validation checks format and checksum only; it does not confirm that the destination account exists.
+
 ### Ledger Header Inspection
 Retrieve and summarize information about a specific Stellar ledger using Horizon (`GET /ledgers/{sequence}`):
 

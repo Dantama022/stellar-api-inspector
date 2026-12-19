@@ -108,7 +108,7 @@ function transactionStructure(tx: Transaction, includeHash: boolean): Record<str
   };
 }
 
-function isStrictBase64(value: string): boolean {
+export function isStrictBase64(value: string): boolean {
   return (
     value.length > 0 &&
     value.length % 4 === 0 &&
