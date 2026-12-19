@@ -93,6 +93,24 @@ import {
 import { runInteractiveMode } from '../prompts/main-menu';
 import { auditIssuerAuthorization } from '../inspectors/issuer-auth-audit';
 import { formatIssuerAuthAuditReport } from '../output/issuer-auth-audit-report';
+import {
+  buildIssuerAuthFlagReport,
+  fetchIssuerAccountResponse,
+  isValidIssuerId,
+} from '../services/issuer-auth-flag-transitions';
+import { formatIssuerAuthFlagTransitionReport } from '../output/issuer-auth-flag-transitions-report';
+import {
+  buildSequenceSnapshotReport,
+  fetchAccountSequenceResponse,
+  isValidAccountId,
+} from '../services/account-sequence-snapshot';
+import { formatSequenceSnapshotReport } from '../output/account-sequence-snapshot-report';
+import {
+  buildSignerInspectionReport,
+  fetchAccountSignerResponse,
+  isValidAccountId as isValidSignerAccountId,
+} from '../services/account-signer-inspection';
+import { formatSignerInspectionReport } from '../output/account-signer-inspection-report';
 import { auditAccountSequence } from '../inspectors/sequence-audit';
 import { formatSequenceAuditReport } from '../output/sequence-audit-report';
 import { analyzeLedgerGaps } from '../inspectors/ledger-gap-analysis';
@@ -135,6 +153,8 @@ import { inspectCoreLogs, LogLevel as CoreLogLevel } from '../services/stellar-c
 import { formatCoreLogInspectionReport } from '../output/stellar-core-log-inspection-report';
 import { auditConfigCompatibility } from '../services/stellar-core-config-compat-audit';
 import { formatConfigCompatAuditReport } from '../output/stellar-core-config-compat-audit-report';
+import { buildConfigProvenanceReport } from '../services/stellar-core-config-provenance';
+import { formatConfigProvenanceReport } from '../output/stellar-core-config-provenance-report';
 import { auditValidatorIdentity } from '../services/stellar-core-validator-identity-audit';
 import { formatValidatorIdentityAuditReport } from '../output/stellar-core-validator-identity-audit-report';
 import { registerDantama022Commands } from './commands/dantama022';
@@ -3625,6 +3645,235 @@ program
   );
 
 // ---------------------------------------------------------------------------
+// ISSUE-332: Asset Authorization Flag Transition Inspector
+// ---------------------------------------------------------------------------
+program
+  .command('auth-flag-transitions <issuer>')
+  .description(
+    'Explain an issuer account authorization flags and, with --previous, the transitions between two account snapshots (format: G... issuer account ID)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('-f, --file <path>', 'Saved Horizon account response to inspect instead of querying Horizon')
+  .option('-p, --previous <path>', 'Saved earlier Horizon account response to compare against')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      issuer: string,
+      options: {
+        horizon: string;
+        file?: string;
+        previous?: string;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const fail = (message: string): never => {
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      };
+
+      if (!isValidIssuerId(issuer)) {
+        fail(`Invalid issuer account ID: ${issuer}`);
+      }
+
+      const readSaved = (path: string, label: string): unknown => {
+        if (!fs.existsSync(path)) fail(`${label} file not found: ${path}`);
+        try {
+          return JSON.parse(fs.readFileSync(path, 'utf8')) as unknown;
+        } catch {
+          return fail(`${label} file is not valid JSON: ${path}`);
+        }
+      };
+
+      const spinner = makeSpinner(`Inspecting authorization flags for ${issuer}...`, !!options.json).start();
+
+      let current: unknown;
+      let currentError: string | undefined;
+      if (options.file) {
+        current = readSaved(options.file, 'Current account response');
+      } else {
+        try {
+          current = await fetchIssuerAccountResponse(options.horizon, issuer);
+        } catch (err: unknown) {
+          currentError = err instanceof Error ? err.message : String(err);
+          current = null;
+        }
+      }
+      const previous = options.previous ? readSaved(options.previous, 'Previous account response') : undefined;
+
+      const report = buildIssuerAuthFlagReport({
+        issuer,
+        source: options.file ? 'file' : 'horizon',
+        horizonUrl: options.file ? null : options.horizon,
+        current,
+        previous,
+        currentError,
+      });
+
+      spinner.succeed('Authorization flag inspection complete.');
+      const text = formatIssuerAuthFlagTransitionReport(report);
+      writeResult(report, options, text);
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-331: Account Sequence Ledger Reference Inspector
+// ---------------------------------------------------------------------------
+program
+  .command('sequence-snapshot <accountId>')
+  .description(
+    'Explain an account sequence number and its Horizon ledger reference and, with --previous, compare two account snapshots (format: G... account ID)',
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('-f, --file <path>', 'Saved Horizon account response to inspect instead of querying Horizon')
+  .option('-p, --previous <path>', 'Saved earlier Horizon account response to compare against')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      accountId: string,
+      options: {
+        horizon: string;
+        file?: string;
+        previous?: string;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const fail = (message: string): never => {
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      };
+
+      if (!isValidAccountId(accountId)) {
+        fail(`Invalid account ID: ${accountId}`);
+      }
+
+      const readSaved = (path: string, label: string): unknown => {
+        if (!fs.existsSync(path)) fail(`${label} file not found: ${path}`);
+        try {
+          return JSON.parse(fs.readFileSync(path, 'utf8')) as unknown;
+        } catch {
+          return fail(`${label} file is not valid JSON: ${path}`);
+        }
+      };
+
+      const spinner = makeSpinner(`Inspecting sequence snapshot for ${accountId}...`, !!options.json).start();
+
+      let current: unknown;
+      let currentError: string | undefined;
+      if (options.file) {
+        current = readSaved(options.file, 'Current account response');
+      } else {
+        try {
+          current = await fetchAccountSequenceResponse(options.horizon, accountId);
+        } catch (err: unknown) {
+          currentError = err instanceof Error ? err.message : String(err);
+          current = null;
+        }
+      }
+      const previous = options.previous ? readSaved(options.previous, 'Previous account response') : undefined;
+
+      const report = buildSequenceSnapshotReport({
+        accountId,
+        source: options.file ? 'file' : 'horizon',
+        horizonUrl: options.file ? null : options.horizon,
+        current,
+        previous,
+        currentError,
+      });
+
+      spinner.succeed('Sequence snapshot inspection complete.');
+      const text = formatSequenceSnapshotReport(report);
+      writeResult(report, options, text);
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-330: Account Signer Key Type and Weight Inspector
+// ---------------------------------------------------------------------------
+program
+  .command('signer-keys <accountId>')
+  .description(
+    "List an account's signers with classified key types (Ed25519, pre-auth hash, hash-X, signed payload), encoded keys, and weights (format: G... account ID)",
+  )
+  .option('-h, --horizon <url>', 'Horizon server endpoint', 'https://horizon-testnet.stellar.org')
+  .option('-f, --file <path>', 'Saved Horizon account response to inspect instead of querying Horizon')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      accountId: string,
+      options: {
+        horizon: string;
+        file?: string;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const fail = (message: string): never => {
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      };
+
+      if (!isValidSignerAccountId(accountId)) {
+        fail(`Invalid account ID: ${accountId}`);
+      }
+
+      const spinner = makeSpinner(`Inspecting signers for ${accountId}...`, !!options.json).start();
+
+      let current: unknown;
+      let currentError: string | undefined;
+      if (options.file) {
+        if (!fs.existsSync(options.file)) fail(`Account response file not found: ${options.file}`);
+        try {
+          current = JSON.parse(fs.readFileSync(options.file, 'utf8')) as unknown;
+        } catch {
+          return fail(`Account response file is not valid JSON: ${options.file}`);
+        }
+      } else {
+        try {
+          current = await fetchAccountSignerResponse(options.horizon, accountId);
+        } catch (err: unknown) {
+          currentError = err instanceof Error ? err.message : String(err);
+          current = null;
+        }
+      }
+
+      const report = buildSignerInspectionReport({
+        accountId,
+        source: options.file ? 'file' : 'horizon',
+        horizonUrl: options.file ? null : options.horizon,
+        current,
+        currentError,
+      });
+
+      spinner.succeed('Signer inspection complete.');
+      const text = formatSignerInspectionReport(report);
+      writeResult(report, options, text);
+    },
+  );
+
+// ---------------------------------------------------------------------------
 // ISSUE-061: Account Sequence and Transaction Readiness Audit
 // ---------------------------------------------------------------------------
 program
@@ -4195,6 +4444,66 @@ program
         });
         spinner.succeed('Configuration compatibility audit complete.');
         writeResult(report, options, formatConfigCompatAuditReport(report));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        spinner.fail(message);
+        if (options.json) outputJsonError(message);
+        logger.error(message);
+        process.exit(1);
+      }
+    },
+  );
+
+// ---------------------------------------------------------------------------
+// ISSUE-312: Stellar Core Application Configuration Provenance Report
+// ---------------------------------------------------------------------------
+program
+  .command('core-provenance [configs...]')
+  .description(
+    'Report where each Stellar Core setting in the supplied configuration inputs originates (files, env-file, --conf arguments)',
+  )
+  .option('--env-file <path>', 'Dotenv-style KEY=VALUE file to inspect as environment input (the process environment is never read)')
+  .option(
+    '--cli-arg <arg>',
+    'Stellar Core command-line argument; only --conf <file> is inspected (repeatable)',
+    (value: string, previous: string[]) => previous.concat(value),
+    [] as string[],
+  )
+  .option('--section <name>', 'Only report settings in this TOML table')
+  .option('--key <name>', 'Only report the setting with this name')
+  .option('--show-values', 'Display non-sensitive values (secret values are always redacted)')
+  .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
+  .option('-o, --output <path>', 'Save output to file')
+  .option('-v, --verbose', 'Verbose mode')
+  .action(
+    async (
+      configs: string[],
+      options: {
+        envFile?: string;
+        cliArg: string[];
+        section?: string;
+        key?: string;
+        showValues?: boolean;
+        json?: boolean;
+        output?: string;
+        verbose?: boolean;
+      },
+    ) => {
+      if (options.verbose) logger.setLevel('debug');
+      if (options.json) logger.setJsonMode(true);
+
+      const spinner = makeSpinner('Building Stellar Core configuration provenance report...', !!options.json).start();
+      try {
+        const report = buildConfigProvenanceReport({
+          configPaths: configs,
+          envFilePath: options.envFile,
+          cliArgs: options.cliArg,
+          section: options.section,
+          key: options.key,
+          showValues: options.showValues,
+        });
+        spinner.succeed('Configuration provenance report complete.');
+        writeResult(report, options, formatConfigProvenanceReport(report));
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
