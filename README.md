@@ -1553,6 +1553,98 @@ The audit reuses the existing Stellar Core configuration parsing utilities and i
 }
 ```
 
+### Ledger Operation Type Distribution Report
+
+Analyze the distribution of operation types across locally supplied Stellar Core ledger transaction artifacts (base64 XDR `TransactionEnvelope` files) without network access:
+
+```bash
+npm run dev -- ledger-op-distribution ./fixtures/ledger-50000000.xdr
+npm run dev -- ledger-op-distribution ./fixtures/ledger-50000000.xdr --json
+npm run dev -- ledger-op-distribution ./fixtures/ledger-50000000.xdr --output op-distribution.json
+```
+
+Multiple ledger artifacts can be supplied for comparison, and results can be filtered by operation type or ledger sequence:
+
+```bash
+# Compare operation distributions across several ledgers
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr ./fixtures/ledger-2.xdr
+
+# Filter by operation type and/or ledger sequence
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr --type payment --type change_trust
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr ./fixtures/ledger-2.xdr --ledger 50000000
+
+# Include transaction hash references for selected operation records
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr --include-tx-hashes --json
+```
+
+**Supported XDR envelope versions:** `ENVELOPE_TYPE_TX` (`tx`), `ENVELOPE_TYPE_TX_V0` (`txV0`), and `ENVELOPE_TYPE_TX_FEE_BUMP` (`txFeeBump`, whose inner transaction is decoded as a v1 `tx`). Operation types are classified using the existing Stellar XDR definitions; no operation type is inferred from heuristics.
+
+**Counting rules:**
+
+- **Operation count** — every operation occurrence is counted, including repeated operations of the same type within a single transaction. A transaction with three `payment` operations contributes `3` to the `payment` operation count.
+- **Transaction count** — the number of *distinct* transactions containing at least one operation of that type. The same transaction with three `payment` operations contributes `1` to the `payment` transaction count. Operation counts and transaction counts are always reported separately and never conflated.
+- **Percentage share** — each operation type's share is `operationCount / totalOperations * 100`, rounded to two decimal places. Shares are computed over the total number of decoded operations in the analyzed population (after filtering, when filters are applied), so shares always sum to approximately 100%.
+- **Operation source accounts** — an operation's own source account (when present) is distinct from the transaction's source account and does not affect counting.
+
+**Grouping and comparison semantics:**
+
+- Results are grouped by ledger sequence. Each ledger group reports its own operation counts, transaction counts, and percentage shares.
+- When multiple ledger artifacts are supplied, a comparison section aggregates all ledgers using the same counting rules, so cross-ledger totals are the sum of per-ledger operation counts and distinct transaction counts (transaction hashes are unique per ledger).
+- Ledger artifacts that cannot be decoded are reported as diagnostics and excluded from aggregates rather than silently dropped.
+
+**Filtering behavior:**
+
+- `--type <operationType>` (repeatable) restricts the report to the selected operation types. Percentages are recalculated over the filtered operation population.
+- `--ledger <sequence>` (repeatable) restricts the report to the selected ledger sequences.
+- Filters may be combined; filtered-out operations are not counted in totals or percentages.
+
+**Mixed-operation transactions:** transactions containing more than one distinct operation type are identified and counted in a dedicated section, so multi-operation transactions can be distinguished from single-type transactions.
+
+**Unsupported and undecodable operations:** operation types not recognized by the current decoder, and malformed or incomplete XDR, are reported explicitly with actionable diagnostics (including the source file and transaction index where available). Unsupported operations are never assigned a fabricated classification and are excluded from type-specific counts while still being reported.
+
+**Optional transaction hash references:** with `--include-tx-hashes`, selected operation records include the transaction hash reference. Hashes are omitted by default.
+
+**Deterministic output:** operation types are sorted by operation count (descending) then by type name, and ledger groups are sorted by ledger sequence, so human-readable and JSON output are stable across runs for identical input.
+
+**JSON output structure:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "sources": ["./fixtures/ledger-1.xdr"],
+    "totals": {
+      "ledgerCount": 1,
+      "transactionCount": 4,
+      "operationCount": 9
+    },
+    "operationTypes": [
+      {
+        "type": "payment",
+        "operationCount": 5,
+        "transactionCount": 3,
+        "percentage": 55.56
+      }
+    ],
+    "ledgers": [
+      {
+        "sequence": 50000000,
+        "transactionCount": 4,
+        "operationCount": 9,
+        "operationTypes": []
+      }
+    ],
+    "mixedOperationTransactions": [
+      { "transactionIndex": 1, "operationTypes": ["payment", "change_trust"] }
+    ],
+    "unsupported": [],
+    "diagnostics": []
+  }
+}
+```
+
+This report focuses on operation type distribution only; it does not analyze operation results, operation ordering, or asset flows.
+
 ### Options
 - `-j, --json`: Return raw JSON instead of formatted CLI tables (great for shell pipelines).
 - `-o, --output <path>`: Save inspection output directly to a file (JSON or Markdown).
