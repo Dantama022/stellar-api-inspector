@@ -1041,6 +1041,41 @@ npm run dev -- ledgers 57000000 57000010 --json
 ```
 
 **Example JSON output:**
+
+### Protocol Upgrade Timeline
+
+Report protocol-version changes recorded in ledger headers across a bounded range, from Horizon or from exported ledger header data:
+
+```bash
+npm run dev -- protocol-upgrade-timeline 57000000 57000100 -h https://horizon.stellar.org
+npm run dev -- protocol-upgrade-timeline 100 400 --input exported-headers.json --json
+```
+
+Transitions are reported as `confirmed` only when the transition ledger can be established; gaps produce `unresolved` transitions without a fabricated ledger. See [docs/protocol-upgrade-timeline.md](docs/protocol-upgrade-timeline.md) for input formats, output and limitations.
+
+### Signed-Payload Signer Inspection
+
+Decode and validate Ed25519 signed-payload signers (`P...`), either directly or from an account response JSON:
+
+```bash
+npm run dev -- signed-payload-signer PAYLOAD_SIGNER_STRKEY
+npm run dev -- signed-payload-signer account-response.json --json
+```
+
+The public key and payload are shown separately, with the original bytes kept as hex and base64. Weights and thresholds are not evaluated. See [docs/signed-payload-signer-inspection.md](docs/signed-payload-signer-inspection.md) for structure, finding codes and limitations.
+
+### Home Domain DNS Resolution
+
+Inspect DNS resolution (A, AAAA, CNAME) of a Stellar home domain, either supplied directly or read from an account's `home_domain` via Horizon:
+
+```bash
+npm run dev -- home-domain-dns example.com
+npm run dev -- home-domain-dns --account GABC...XYZ --horizon https://horizon.stellar.org
+npm run dev -- home-domain-dns example.com --resolver 1.1.1.1 --timeout 3000 --json
+```
+
+Results are DNS observations only. Successful resolution does not prove domain ownership or that `stellar.toml` is available or valid. See [docs/home-domain-dns.md](docs/home-domain-dns.md) for resolver behavior, timeouts, JSON output and limitations.
+
 ### Soroban Transaction Inspection
 
 Inspect execution details of a Soroban transaction after submission — including execution status, ledger, return value, resource consumption, fee breakdown, contract events, and diagnostic events:

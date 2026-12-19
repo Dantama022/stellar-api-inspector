@@ -19,6 +19,13 @@ describe('tx memo encoding audit', () => {
     const r = auditMemoEncoding(envWith(Memo.text('héllo')));
     expect(r.memoType).toBe('TEXT');
     expect(r.encoded.byteLength).toBe(6);
+    expect(r.encoded.characterCount).toBe(5);
+    expect(r.encoded.hex).toBe(Buffer.from('héllo', 'utf8').toString('hex'));
+    expect(r.memoXdr).toBe(Memo.text('héllo').toXDRObject().toXDR('base64'));
+    const empty = auditMemoEncoding(envWith(Memo.text('')));
+    expect(empty.status).toBe('valid');
+    expect(empty.encoded.byteLength).toBe(0);
+    expect(empty.encoded.characterCount).toBe(0);
     const long = auditMemoXdr(xdr.Memo.memoText(Buffer.alloc(29, 0x61) as any));
     expect(long.status).toBe('invalid');
     expect(long.findings[0].code).toBe('TEXT_TOO_LONG');
@@ -38,5 +45,7 @@ describe('tx memo encoding audit', () => {
     expect(auditMemoEncoding('').status).toBe('error');
     expect(auditMemoEncoding('@@').findings[0].code).toBe('MALFORMED_BASE64');
     expect(auditMemoEncoding('AAAAAAAA').findings[0].code).toBe('INVALID_XDR');
+    const truncated = envWith(Memo.text('hello')).slice(0, -8);
+    expect(auditMemoEncoding(truncated).findings[0].code).toBe('INVALID_XDR');
   });
 });
