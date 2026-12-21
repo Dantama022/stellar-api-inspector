@@ -173,6 +173,7 @@ import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
 import { registerFrancisAssignedCommands } from './commands/francis-assigned';
 import { registerOgunAssignedCommands } from './commands/ogun-assigned';
 import { registerUdokaAssignedCommands } from './commands/udoka-assigned';
+import { registerIssue404Commands } from './commands/issue-404';
 import { registerEmmanuellruth55Commands } from './commands/emmanuellruth55-gif';
 import { assessRecoveryReadiness } from '../services/recovery-readiness';
 import { formatRecoveryReadinessReport } from '../output/recovery-readiness-report';
@@ -4786,6 +4787,11 @@ registerDiagnosticReportViewerCommands(program);
 // ISSUE-372: Local Command Usage Analytics
 // ---------------------------------------------------------------------------
 registerUsageAnalyticsCommands(program);
+
+// ---------------------------------------------------------------------------
+// ISSUE-404: Transaction Workflow Test Coverage Analyzer
+// ---------------------------------------------------------------------------
+registerIssue404Commands(program);
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {
