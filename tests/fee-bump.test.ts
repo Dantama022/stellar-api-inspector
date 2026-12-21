@@ -76,6 +76,7 @@ describe('offline fee-bump transaction analysis', () => {
     expect(result.analysis?.outerSignatures).toHaveLength(1);
   });
 
+  // @tx-capability envelope.fee-bump positive
   it('extracts separate outer and inner fees, sources, operations, and signatures', () => {
     const fixture = buildEnvelope(1);
     const result = analyzeFeeBumpTransaction(fixture.xdr, Networks.TESTNET);
@@ -110,6 +111,7 @@ describe('offline fee-bump transaction analysis', () => {
     expect(result.analysis?.innerSignatures[0].signerIdentity).toBe(fixture.source.publicKey());
   });
 
+  // @tx-capability validation.time-bounds positive
   it('preserves inner time bounds and reports precondition version', () => {
     const fixture = buildEnvelope(1);
     const result = analyzeFeeBumpTransaction(fixture.xdr, 'testnet');
@@ -118,6 +120,7 @@ describe('offline fee-bump transaction analysis', () => {
     expect(conditions.timeBounds).toEqual({ minTime: '0', maxTime: expect.any(String) });
   });
 
+  // @tx-capability validation.preconditions-v2 positive
   it('preserves inner ledger bounds and identifies version 2 preconditions', () => {
     const fixture = buildEnvelope(1, false, true);
     const result = analyzeFeeBumpTransaction(fixture.xdr, 'testnet');
@@ -126,6 +129,7 @@ describe('offline fee-bump transaction analysis', () => {
     expect(conditions.ledgerBounds).toEqual({ minLedger: 1, maxLedger: 100 });
   });
 
+  // @tx-capability validation.fee-bump-fee-rate negative
   it('diagnoses an outer fee that does not exceed the inner fee ceiling', () => {
     const fixture = buildEnvelope(1);
     const envelope = xdr.TransactionEnvelope.fromXDR(Buffer.from(fixture.xdr, 'base64'));
@@ -135,6 +139,7 @@ describe('offline fee-bump transaction analysis', () => {
     expect(result.analysis?.diagnostics[0]).toMatch(/does not exceed/i);
   });
 
+  // @tx-capability validation.fee-bump-fee-rate boundary
   it('does not report an equal fee rate as an increase over the inner ceiling', () => {
     const fixture = buildEnvelope(1);
     const envelope = xdr.TransactionEnvelope.fromXDR(Buffer.from(fixture.xdr, 'base64'));
@@ -164,6 +169,8 @@ describe('offline fee-bump transaction analysis', () => {
     expect(result.analysis?.feeRelationship).toBeNull();
   });
 
+  // @tx-capability envelope.fee-bump negative
+  // @tx-capability validation.malformed-xdr negative
   it('returns useful errors for malformed envelopes and invalid base64', () => {
     expect(analyzeFeeBumpTransaction('%%%').error).toMatch(/base64/i);
     expect(analyzeFeeBumpTransaction('AAAA').error).toMatch(/malformed transaction envelope/i);

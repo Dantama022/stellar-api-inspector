@@ -43,6 +43,8 @@ describe('XDR transaction decoder', () => {
     sampleXdr = buildSampleEnvelope();
   });
 
+  // @tx-capability envelope.v1 positive
+  // @tx-capability operation.payment positive
   it('decodes a valid payment transaction envelope', () => {
     const { decoded, error } = decodeTransactionEnvelope(sampleXdr, 'testnet');
 
@@ -56,6 +58,7 @@ describe('XDR transaction decoder', () => {
     expect(decoded!.signatures).toHaveLength(1);
   });
 
+  // @tx-capability validation.multi-operation positive
   it('decodes multi-operation transactions', () => {
     const { decoded } = decodeTransactionEnvelope(sampleXdr, Networks.TESTNET);
     expect(decoded!.operations).toHaveLength(2);
@@ -63,12 +66,15 @@ describe('XDR transaction decoder', () => {
     expect(decoded!.operations[1].details.amount).toBe('5.0000000');
   });
 
+  // @tx-capability validation.malformed-xdr negative
+  // @tx-capability envelope.v1 negative
   it('returns clear errors for malformed XDR', () => {
     const { decoded, error } = decodeTransactionEnvelope('not-valid-xdr!!');
     expect(decoded).toBeNull();
     expect(error).toContain('Failed to decode XDR');
   });
 
+  // @tx-capability validation.malformed-xdr boundary
   it('rejects empty XDR input', () => {
     const { decoded, error } = decodeTransactionEnvelope('');
     expect(decoded).toBeNull();

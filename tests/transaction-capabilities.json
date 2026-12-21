@@ -1,0 +1,157 @@
+{
+  "schemaVersion": "1.0.0",
+  "capabilities": [
+    {
+      "id": "envelope.v1",
+      "category": "envelope",
+      "description": "ENVELOPE_TYPE_TX transaction envelopes",
+      "requiredScenarios": [
+        "positive",
+        "negative"
+      ]
+    },
+    {
+      "id": "envelope.v0",
+      "category": "envelope",
+      "description": "Legacy ENVELOPE_TYPE_TX_V0 envelopes",
+      "requiredScenarios": [
+        "positive"
+      ]
+    },
+    {
+      "id": "envelope.fee-bump",
+      "category": "envelope",
+      "description": "Fee-bump envelopes wrapping an inner transaction",
+      "requiredScenarios": [
+        "positive",
+        "negative"
+      ]
+    },
+    {
+      "id": "operation.payment",
+      "category": "operation",
+      "description": "Payments of native and issued assets",
+      "operationType": "payment"
+    },
+    {
+      "id": "operation.create-account",
+      "category": "operation",
+      "description": "Account creation",
+      "operationType": "createAccount"
+    },
+    {
+      "id": "operation.path-payment-strict-send",
+      "category": "operation",
+      "description": "Strict-send path payments",
+      "operationType": "pathPaymentStrictSend"
+    },
+    {
+      "id": "operation.path-payment-strict-receive",
+      "category": "operation",
+      "description": "Strict-receive path payments",
+      "operationType": "pathPaymentStrictReceive"
+    },
+    {
+      "id": "operation.change-trust",
+      "category": "operation",
+      "description": "Trustline creation, update and removal",
+      "operationType": "changeTrust"
+    },
+    {
+      "id": "operation.manage-sell-offer",
+      "category": "operation",
+      "description": "Sell offers",
+      "operationType": "manageSellOffer"
+    },
+    {
+      "id": "operation.manage-buy-offer",
+      "category": "operation",
+      "description": "Buy offers",
+      "operationType": "manageBuyOffer"
+    },
+    {
+      "id": "operation.account-merge",
+      "category": "operation",
+      "description": "Account merges",
+      "operationType": "accountMerge"
+    },
+    {
+      "id": "operation.set-options",
+      "category": "operation",
+      "description": "Account options, signers and thresholds",
+      "operationType": "setOptions"
+    },
+    {
+      "id": "operation.manage-data",
+      "category": "operation",
+      "description": "Account data entries",
+      "operationType": "manageData"
+    },
+    {
+      "id": "operation.bump-sequence",
+      "category": "operation",
+      "description": "Sequence bumps",
+      "operationType": "bumpSequence"
+    },
+    {
+      "id": "operation.invoke-host-function",
+      "category": "operation",
+      "description": "Soroban host function invocation",
+      "operationType": "invokeHostFunction"
+    },
+    {
+      "id": "validation.malformed-xdr",
+      "category": "validation",
+      "description": "Rejection of malformed, truncated or empty envelope XDR",
+      "requiredScenarios": [
+        "negative",
+        "boundary"
+      ]
+    },
+    {
+      "id": "validation.multi-operation",
+      "category": "validation",
+      "description": "Transactions with more than one operation",
+      "requiredScenarios": [
+        "positive"
+      ]
+    },
+    {
+      "id": "validation.fee-bump-fee-rate",
+      "category": "validation",
+      "description": "Fee-bump fee rate compared with the inner transaction",
+      "requiredScenarios": [
+        "negative",
+        "boundary"
+      ]
+    },
+    {
+      "id": "validation.time-bounds",
+      "category": "validation",
+      "description": "Time-bound preconditions",
+      "requiredScenarios": [
+        "positive",
+        "negative",
+        "boundary"
+      ]
+    },
+    {
+      "id": "validation.preconditions-v2",
+      "category": "validation",
+      "description": "Ledger bounds, minimum sequence and extra-signer preconditions",
+      "requiredScenarios": [
+        "positive"
+      ]
+    },
+    {
+      "id": "validation.memo",
+      "category": "validation",
+      "description": "Memo types and limits",
+      "requiredScenarios": [
+        "positive",
+        "negative",
+        "boundary"
+      ]
+    }
+  ]
+}
