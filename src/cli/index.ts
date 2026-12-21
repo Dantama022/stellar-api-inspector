@@ -209,6 +209,7 @@ import { registerTransactionLifecycleCommands } from './commands/transaction-lif
 import { registerAssetVerificationProfileCommands } from './commands/asset-verification-profiles';
 import { registerTransactionScenarioCommands } from './commands/transaction-scenarios';
 import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
+import { registerLedgerReferenceInspectorCommands } from './commands/ledger-reference-inspectors';
 
 dotenv.config();
 
@@ -4575,6 +4576,7 @@ registerDevdaveAssignedCommands(program);
 registerFrancisAssignedCommands(program);
 registerOgunAssignedCommands(program);
 registerUdokaAssignedCommands(program);
+registerLedgerReferenceInspectorCommands(program);
 
 // ---------------------------------------------------------------------------
 // ISSUE-377: Stellar Account Recovery Readiness Assessment
