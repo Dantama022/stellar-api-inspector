@@ -54,6 +54,8 @@
     "nock": "^13.4.0",
     "prettier": "^3.1.1",
     "rimraf": "^5.0.5",
+    "stellar-base-v12": "npm:@stellar/stellar-base@^12.1.1",
+    "stellar-base-v14": "npm:@stellar/stellar-base@^14.1.0",
     "ts-jest": "^29.1.1",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"

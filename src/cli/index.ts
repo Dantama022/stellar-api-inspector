@@ -166,6 +166,7 @@ import { registerDantama022CoreDiagnosticsCommands } from './commands/dantama022
 import { registerIssue340Commands } from './commands/issue-340';
 import { registerIssue339Commands } from './commands/issue-339';
 import { registerIssue338Commands } from './commands/issue-338';
+import { registerIssue402Commands } from './commands/issue-402';
 import { registerIssue337Commands } from './commands/issue-337';
 import { registerIssue436Commands } from './commands/issue-436';
 import dotenv from 'dotenv';
@@ -315,6 +316,7 @@ registerDantama022CoreDiagnosticsCommands(program);
 registerIssue340Commands(program);
 registerIssue339Commands(program);
 registerIssue338Commands(program);
+registerIssue402Commands(program);
 registerIssue337Commands(program);
 registerIssue436Commands(program);
 

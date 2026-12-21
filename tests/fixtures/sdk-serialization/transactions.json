@@ -1,0 +1,263 @@
+{
+  "schemaVersion": "1.0.0",
+  "fixtures": [
+    {
+      "id": "payment-native-memo-text",
+      "description": "Native payment with a text memo and time bounds",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAGQAAAAAAAAAZQAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAQAAAAppbnZvaWNlLTQyAAAAAAABAAAAAAAAAAEAAAAAgTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5QAAAAAAAAAAAdzWUAAAAAAAAAAAbQPb1wAAABAcsH7WunKdZ7AaUXSkMIK6lbD0JE7NLtjGz852DkVLbMVDoAUcZIboUQVp9M0SWll9/LvibkoYEoWlhbuZLysDw==",
+      "expected": {
+        "hash": "1657145599e737a7ec5eed24f167c9f1aa147d09c6b76d8e6dc411c29a2ed155",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "100",
+        "operationTypes": [
+          "payment"
+        ],
+        "memoType": "text",
+        "signatureCount": 1,
+        "sequence": "101"
+      }
+    },
+    {
+      "id": "payment-alphanum12-memo-id",
+      "description": "credit_alphanum12 payment with an id memo",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAGQAAAAAAAAAZgAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAv//////////AAAAAQAAAAAAAAABAAAAAIE5dw6ofRdfVqNUZsNMfszLjYqRtO43ol32D1uPybOUAAAAAkxPTkdBU1NFVDEyQwAAAADtSSjGKNHCxurpAziQWZVhKVknOlxj+TY2wUYUrIc30QAAAAAAAAABAAAAAAAAAAG0D29cAAAAQNVvxBJg+PU7SUbruRpLO6VYdh0DJFNyefy2QsW+noUXKr/e9dB49Hnbfz6csRBSDJMwMLQxodbxfoW7JIgShQ8=",
+      "expected": {
+        "hash": "3ee7e4aec378e01d6622595c5b35b2f0b14f418ed131cfea22c57a95e766cf90",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "100",
+        "operationTypes": [
+          "payment"
+        ],
+        "memoType": "id",
+        "signatureCount": 1,
+        "sequence": "102"
+      }
+    },
+    {
+      "id": "multi-op-create-trust-memo-hash",
+      "description": "createAccount, changeTrust with a per-operation source, and a hash memo",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAZAAAAAAAAAAZwAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHAAAAAgAAAAAAAAAAAAAAAIE5dw6ofRdfVqNUZsNMfszLjYqRtO43ol32D1uPybOUAAAAAAL68IAAAAABAAAAAIE5dw6ofRdfVqNUZsNMfszLjYqRtO43ol32D1uPybOUAAAABgAAAAFVU0RDAAAAAO1JKMYo0cLG6ukDOJBZlWEpWSc6XGP5NjbBRhSshzfRAAAAAlQL5AAAAAAAAAAAArQPb1wAAABAlHReNjrVq9ugvfdKZwawFZk0gtVkOJskgwFWP30dlix483hxkK6gLG7Nj+/hpFCgJM/41B4lDqkiRVAF7DMQAo/Js5QAAABAHO451JAYGCG9avODPcCIbeVGSgNcnCmJMfmjnukgUPjUy4GvpDtoNTsWqUOn/wvgI+9agYPuCrGeO3j0k+U9AA==",
+      "expected": {
+        "hash": "eb92f8d6dcbd7a14273ff8f8e96b38161c7c9ff297814fedeffc279676640b0d",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "400",
+        "operationTypes": [
+          "createAccount",
+          "changeTrust"
+        ],
+        "memoType": "hash",
+        "signatureCount": 2,
+        "sequence": "103"
+      }
+    },
+    {
+      "id": "offers-path-payment-memo-return",
+      "description": "manageSellOffer, manageBuyOffer and pathPaymentStrictSend with a return memo",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAA4QAAAAAAAAAaAAAAAEAAAAAZVPxAAAAAABlU/8QAAAABAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJAAAAAwAAAAAAAAADAAAAAAAAAAFVU0RDAAAAAO1JKMYo0cLG6ukDOJBZlWEpWSc6XGP5NjbBRhSshzfRAAAAAAX14QAAAAADAAAABwAAAAAAAAAAAAAAAAAAAAwAAAABVVNEQwAAAADtSSjGKNHCxurpAziQWZVhKVknOlxj+TY2wUYUrIc30QAAAAAAAAAAAmJaAAAAAAEAAAAEAAAAAAAAMDkAAAAAAAAADQAAAAAAAAAAAJiWgAAAAACBOXcOqH0XX1ajVGbDTH7My42KkbTuN6Jd9g9bj8mzlAAAAAFVU0RDAAAAAO1JKMYo0cLG6ukDOJBZlWEpWSc6XGP5NjbBRhSshzfRAAAAAACJVEAAAAABAAAAAkxPTkdBU1NFVDEyQwAAAADtSSjGKNHCxurpAziQWZVhKVknOlxj+TY2wUYUrIc30QAAAAAAAAABtA9vXAAAAECdbsBtOpEkrINwVvnoPGh0rF/PJi/OpMlb1Uvkhj06RS/6vm8GmODjGtrMKRkKGMB/7YZ9f093Sc16eiRDhX0M",
+      "expected": {
+        "hash": "fa19835ded1ba0217cd5b9f96aef410bc8894f42d301f62c8174dc8173899eca",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "900",
+        "operationTypes": [
+          "manageSellOffer",
+          "manageBuyOffer",
+          "pathPaymentStrictSend"
+        ],
+        "memoType": "return",
+        "signatureCount": 1,
+        "sequence": "104"
+      }
+    },
+    {
+      "id": "set-options-signer-thresholds",
+      "description": "setOptions with signer, thresholds, flags and home domain",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAGQAAAAAAAAAaQAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAAAAAAEAAAAAAAAABQAAAAAAAAAAAAAAAQAAAAMAAAAAAAAAAQAAAAEAAAABAAAAAgAAAAEAAAADAAAAAQAAAAtleGFtcGxlLmNvbQAAAAABAAAAAMqTrBcFGHBx1nuDx/8O/oEI6OxFMFdddyaHkzPb2r58AAAAAgAAAAAAAAABtA9vXAAAAEBW6tZYUurPSCghmY/byZV35gYzjkRbQypjr27R4joph23XhUHWH4qJLmr6zt77h9RUHOHWTQTgotz06laY0U4E",
+      "expected": {
+        "hash": "1104322229fa5aea8934de3790d1a8642aa2e9b9f15bb8c85f96d2932b4caa67",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "100",
+        "operationTypes": [
+          "setOptions"
+        ],
+        "memoType": "none",
+        "signatureCount": 1,
+        "sequence": "105"
+      }
+    },
+    {
+      "id": "preconditions-v2",
+      "description": "Version 2 preconditions: ledger bounds, min sequence, age, gap and extra signers",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [
+        "preconditions-v2"
+      ],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAGQAAAAAAAAAagAAAAIAAAABAAAAAGVT8QAAAAAAZVP/EAAAAAEAAABkAAAAyAAAAAEAAAAAAAAAMgAAAAAAAAA8AAAAAgAAAAEAAAADypOsFwUYcHHWe4PH/w7+gQjo7EUwV113JoeTM9vavnwAAAAEYWJjZAAAAAAAAAABAAAAAAAAAAsAAAAAAAAD6AAAAAAAAAABtA9vXAAAAEAhGTxttfEeTYlKSv02TJATOVP4YPIvWretgXWC8wPPMGjrH51pdSN7G/2R0txzAibsgJaVfM71DzD1sOUApbYG",
+      "expected": {
+        "hash": "f3b179a98f7c90b87f86b3c59e78d7960f4545061494ad11b4da692be8e81a02",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "100",
+        "operationTypes": [
+          "bumpSequence"
+        ],
+        "memoType": "none",
+        "signatureCount": 1,
+        "sequence": "106"
+      }
+    },
+    {
+      "id": "muxed-source-and-destination",
+      "description": "Muxed (M...) source and payment destination",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [
+        "muxed-accounts"
+      ],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAQAAAAAAAAAAKoqI4910CfGV/VLbLTy6XXLKZwm/HZQSG/N0iAG0D29cAAAAZAAAAAAAAABrAAAAAQAAAABlU/EAAAAAAGVT/xAAAAAAAAAAAQAAAAAAAAABAAABAAAAAAAAAAAHgTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5QAAAABVVNEQwAAAADtSSjGKNHCxurpAziQWZVhKVknOlxj+TY2wUYUrIc30QAAAAABycOAAAAAAAAAAAG0D29cAAAAQNYK9LDA9R2JvqgP8LtQX2Wpe+Cs8k8r1YMo+JRmu4RFvM8xMkhz3aH3q4DfvIbPN7ePvahKmby3u9gGqnbZLAk=",
+      "expected": {
+        "hash": "544ec52d54f01bcfb956b4cbb0e25b9793858a467a516526bb295f2502e14605",
+        "sourceAccount": "MCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYAAAAAAAAAAAFKQTI",
+        "fee": "100",
+        "operationTypes": [
+          "payment"
+        ],
+        "memoType": "none",
+        "signatureCount": 1,
+        "sequence": "107"
+      }
+    },
+    {
+      "id": "fee-bump-account-merge",
+      "description": "Fee-bump envelope wrapping a signed accountMerge transaction",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTxFeeBump",
+      "features": [
+        "fee-bump"
+      ],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAABQAAAABuehzdKbC3j9E69MVZj+/07yqXFm48pvLk+/zNgFBb8QAAAAAAAAPoAAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAGQAAAAAAAAAbAAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAAAAAAEAAAAAAAAACAAAAACBOXcOqH0XX1ajVGbDTH7My42KkbTuN6Jd9g9bj8mzlAAAAAAAAAABtA9vXAAAAEBKa1CGrwGIZxKlZmVHTcnpp66+QbgNjCBTX3Wgsp6/JCRjvXKeLE2caEdicTskxdIISC0jJS1yd+MjqnHp7vQKAAAAAAAAAAGAUFvxAAAAQHiXTK2TFtEzsoobx2i0VLOIH7mO4bKexSp84GfBX7b3+GHHPO9oEd9K/JY0JQuxOJDwKTj4E+0dZ3KEKRwcvw4=",
+      "expected": {
+        "hash": "2efb379e91d43d77c38c44835234055935d984c95b749b8571108ee612c397c1",
+        "sourceAccount": "GBXHUHG5FGYLPD6RHL2MKWMP572O6KUXCZXDZJXS4T57ZTMAKBN7DWXN",
+        "fee": "1000",
+        "operationTypes": [
+          "accountMerge"
+        ],
+        "memoType": "none",
+        "signatureCount": 1
+      }
+    },
+    {
+      "id": "soroban-invoke-contract",
+      "description": "Soroban invokeHostFunction with SorobanTransactionData and resource fee",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [
+        "soroban"
+      ],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAABUFQAAAAAAAAAbQAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABNj6qOGeEH7rQ9O2Ix3nk/mblaiRw3JjA7JwHPQXHsQMAAAAIdHJhbnNmZXIAAAACAAAAEgAAAAAAAAAAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1wAAAAKAAAAAAAAAAAAAAAAAAAD6AAAAAAAAAABAAAAAAAAAAEAAAAGAAAAATY+qjhnhB+60PTtiMd55P5m5WokcNyYwOycBz0Fx7EDAAAAFAAAAAEAAAAAABbjYAAAB9AAAAGQAAAAAAABT/AAAAABtA9vXAAAAEBjkAT3CfqQo0DyA1z3g0r0wWGpo3NtptSSKJbG7x66hXww5gUdQq9rK6bFEK94SaAP0YckJ2K+oOWUTp/W2SoG",
+      "expected": {
+        "hash": "a36e29c6d3db10e3c04a30abd75b3ce5fbb669d43b823796b096c222c85d6959",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "86100",
+        "operationTypes": [
+          "invokeHostFunction"
+        ],
+        "memoType": "none",
+        "signatureCount": 1,
+        "sequence": "109"
+      }
+    },
+    {
+      "id": "soroban-create-contract-v2",
+      "description": "createCustomContract with constructor arguments (HOST_FUNCTION_TYPE_CREATE_CONTRACT_V2, protocol 22)",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [
+        "soroban",
+        "create-contract-v2"
+      ],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAABUFQAAAAAAAAAbgAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAAAAAAEAAAAAAAAAGAAAAAMAAAAAAAAAAAAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAAAAAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAQAAAAMAAAAHAAAAAAAAAAEAAAAAAAAAAQAAAAYAAAABNj6qOGeEH7rQ9O2Ix3nk/mblaiRw3JjA7JwHPQXHsQMAAAAUAAAAAQAAAAAAFuNgAAAH0AAAAZAAAAAAAAFP8AAAAAG0D29cAAAAQB2xbX+dALCesElKIDlhWkFOdehifhaoLOn7DZgU8s96Jx/oiyNzuzOy+pYnbjTv+7zXkCNIXDFetqWJy6Pwngo=",
+      "expected": {
+        "hash": "70ae3c7b32669e47987ceb94be65704d47759c00e3110446f087ea787a17c2ba",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "86100",
+        "operationTypes": [
+          "invokeHostFunction"
+        ],
+        "memoType": "none",
+        "signatureCount": 1,
+        "sequence": "110"
+      }
+    },
+    {
+      "id": "legacy-v0-envelope",
+      "description": "Legacy ENVELOPE_TYPE_TX_V0 envelope (pre-protocol 13 format)",
+      "provenance": "Built with @stellar/stellar-base 13.1.0 TransactionBuilder from deterministic test keys (Keypair.fromRawEd25519Seed(Buffer.alloc(32, n))); signed for the Testnet passphrase.",
+      "envelopeType": "envelopeTypeTxV0",
+      "features": [
+        "envelope-v0"
+      ],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAIqI4910CfGV/VLbLTy6XXLKZwm/HZQSG/N0iAG0D29cAAAAZAAAAAAAAABvAAAAAQAAAABlU/EAAAAAAGVT/xAAAAAAAAAAAQAAAAAAAAABAAAAAIE5dw6ofRdfVqNUZsNMfszLjYqRtO43ol32D1uPybOUAAAAAAAAAAAAmJaAAAAAAAAAAAG0D29cAAAAQPv0i2J0m+RbRyoY1tGp2PInHJR+AYZxD8pdfgI0//PSe5FJ2WEqWTfQAqnKkZjiv+jRxdUFi7C+ZuquGOGgxgY=",
+      "expected": {
+        "hash": "3a6c72653fb99b8c1965617edf174f4c542a71ab8f33f8242e3711075ff33232",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "100",
+        "operationTypes": [
+          "payment"
+        ],
+        "memoType": "none",
+        "signatureCount": 1,
+        "sequence": "111"
+      }
+    },
+    {
+      "id": "soroban-archived-entries",
+      "description": "Soroban transaction data with archived entry indexes (SorobanTransactionDataExt v1, protocol 23)",
+      "provenance": "Built with @stellar/stellar-base 14.1.0 from deterministic test keys; SorobanTransactionDataExt v1 set directly on the envelope XDR.",
+      "envelopeType": "envelopeTypeTx",
+      "features": [
+        "soroban",
+        "soroban-archived-entries"
+      ],
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAACoEQAAAAAAAAAcAAAAAEAAAAAZVPxAAAAAABlU/8QAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABNj6qOGeEH7rQ9O2Ix3nk/mblaiRw3JjA7JwHPQXHsQMAAAAQcmVzdG9yZV9hbmRfcmVhZAAAAAAAAAAAAAAAAQAAAAEAAAABAAAAAAAAAAAAAAAAABbjYAAAB9AAAAGQAAAAAAABT/AAAAABtA9vXAAAAEBNA1A4hABq6xI+fnRrJYakO8cwKmOq/RFUeBg0zlIGY3aDT94sv759GnMlDlIfLr73h1Nq1HZIcE3086tHX18A",
+      "expected": {
+        "hash": "8c66222938590aa0a18e9a09765c76efed8fe3b00d019b18e5aa17af187b569f",
+        "sourceAccount": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "fee": "172100",
+        "operationTypes": [
+          "invokeHostFunction"
+        ],
+        "memoType": "none",
+        "signatureCount": 1,
+        "sequence": "112"
+      }
+    }
+  ]
+}
