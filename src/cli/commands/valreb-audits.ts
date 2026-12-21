@@ -5,6 +5,7 @@ import { auditHorizonPagination, formatPaginationAuditReport } from '../../servi
 import { auditEnvelopeSize, formatEnvelopeSizeReport, parseLimitSpec, SizeLimit } from '../../services/tx-envelope-size-audit';
 import { auditSequenceConsumption, formatSequenceConsumptionReport } from '../../services/sequence-consumption-audit';
 import { auditMemoEncoding, formatMemoEncodingReport } from '../../services/tx-memo-encoding-audit';
+import { exitCodeForError, reportFindings } from '../exit-codes';
 
 export function registerValrebAuditCommands(program: Command): void {
   program
@@ -17,14 +18,14 @@ export function registerValrebAuditCommands(program: Command): void {
         parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
       } catch (e) {
         const msg = `Cannot read or parse ${file}: ${e instanceof Error ? e.message : String(e)}`;
-        if (options.json) outputJsonError(msg, 1);
+        if (options.json) outputJsonError(msg, exitCodeForError(e));
         else process.stderr.write(msg + '\n');
-        process.exit(1);
+        process.exit(exitCodeForError(e));
       }
       const report = auditHorizonPagination(parsed);
       if (options.json) outputJson(report);
       else process.stdout.write(formatPaginationAuditReport(report) + '\n');
-      if (report.status === 'defects') process.exit(2);
+      if (report.status === 'defects') reportFindings('error');
     });
 
   program
@@ -38,14 +39,14 @@ export function registerValrebAuditCommands(program: Command): void {
         limits = options.limit.map(parseLimitSpec);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        if (options.json) outputJsonError(msg, 1);
+        if (options.json) outputJsonError(msg, exitCodeForError(e));
         process.stderr.write(msg + '\n');
-        process.exit(1);
+        process.exit(exitCodeForError(e));
       }
       const report = auditEnvelopeSize(xdrInput, limits);
       if (options.json) outputJson(report);
       else process.stdout.write(formatEnvelopeSizeReport(report) + '\n');
-      if (report.status === 'invalid' || report.status === 'limit-exceeded') process.exit(2);
+      if (report.status === 'invalid' || report.status === 'limit-exceeded') reportFindings('error');
     });
 
   program
@@ -68,9 +69,9 @@ export function registerValrebAuditCommands(program: Command): void {
         else process.stdout.write(formatSequenceConsumptionReport(report) + '\n');
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        if (options.json) outputJsonError(msg, 1);
+        if (options.json) outputJsonError(msg, exitCodeForError(e));
         process.stderr.write(msg + '\n');
-        process.exit(1);
+        process.exit(exitCodeForError(e));
       }
     });
 
@@ -82,6 +83,6 @@ export function registerValrebAuditCommands(program: Command): void {
       const report = auditMemoEncoding(xdrInput);
       if (options.json) outputJson(report);
       else process.stdout.write(formatMemoEncodingReport(report) + '\n');
-      if (report.status !== 'valid') process.exit(2);
+      if (report.status !== 'valid') reportFindings('error');
     });
 }

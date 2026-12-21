@@ -12,6 +12,7 @@ import fs from 'fs';
 import chalk from 'chalk';
 import { logger } from '../../utils/logger';
 import { outputJsonError } from '../../output/json';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -28,10 +29,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readWasm(filePath: string): Buffer {
@@ -519,7 +520,7 @@ export function registerThanosmexcCommands(program: Command): void {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         logger.error(msg);
-        fail(`wasm-start-audit failed: ${msg}`, options.json);
+        fail(`wasm-start-audit failed: ${msg}`, options.json, exitCodeForError(err));
       }
     });
 
@@ -548,7 +549,7 @@ export function registerThanosmexcCommands(program: Command): void {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         logger.error(msg);
-        fail(`wasm-feature-compat failed: ${msg}`, options.json);
+        fail(`wasm-feature-compat failed: ${msg}`, options.json, exitCodeForError(err));
       }
     });
 }

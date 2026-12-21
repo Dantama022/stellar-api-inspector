@@ -6,6 +6,7 @@ import { analyzeSourceActivity, formatSourceActivity } from '../../services/rdj-
 import { analyzeMemoDistribution, formatMemoDistribution } from '../../services/rdj-memo-distribution';
 import { analyzeEnvelopeTypes, formatEnvelopeTypes } from '../../services/rdj-envelope-type-distribution';
 import { analyzeFeeDistribution, formatFeeDistribution } from '../../services/rdj-fee-distribution';
+import { exitCodeForError } from '../exit-codes';
 
 function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
   try {
@@ -13,9 +14,9 @@ function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): 
     process.stdout.write(json ? JSON.stringify({ ok: true, data }, null, 2) + '\n' : fmt(data) + '\n');
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (json) outputJsonError(msg);
+    if (json) outputJsonError(msg, exitCodeForError(e));
     else process.stderr.write(`Error: ${msg}\n`);
-    process.exitCode = 1;
+    process.exitCode = exitCodeForError(e);
   }
 }
 

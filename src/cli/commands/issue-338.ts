@@ -12,6 +12,7 @@ import {
   SignatureHintCollection,
   SignatureHintInspection,
 } from '../../inspectors/signature-hint-inspector';
+import { ExitCode } from '../exit-codes';
 
 function collectSigner(value: string, previous: string[]): string[] {
   return [...previous, value];
@@ -116,9 +117,9 @@ export function registerIssue338Commands(program: Command): void {
       const result = inspectSignatureHints(xdr, options.signer);
       if (!result.inspection) {
         const message = result.error ?? 'Failed to inspect signature hints';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (options.json) {

@@ -32,6 +32,7 @@ import { formatSep9KycFieldValidationReport } from '../../output/sep9-kyc-field-
 import { formatSep3RecoveryTransactionInspectionReport } from '../../output/sep3-recovery-transaction-inspection-report';
 import { formatSep11PaymentPathInspectionReport } from '../../output/sep11-payment-path-inspection-report';
 import { formatSep31TransactionInspectionReport } from '../../output/sep31-transaction-inspection-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Local helpers (duplicated from index.ts because index.ts does not export them)
@@ -134,9 +135,9 @@ export function registerSepComplianceCommands(program: Command): void {
         const hasInput = Boolean(options.file || options.stdin || options.response);
         if (!hasInput) {
           const msg = 'Provide one of --file, --stdin, or --response.';
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
 
         let customerType: 'individual' | 'organization' | undefined;
@@ -144,9 +145,9 @@ export function registerSepComplianceCommands(program: Command): void {
           const ct = options.customerType.toLowerCase();
           if (ct !== 'individual' && ct !== 'organization') {
             const msg = '--customer-type must be "individual" or "organization".';
-            if (options.json) outputJsonError(msg);
+            if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
             logger.error(msg);
-            process.exit(1);
+            process.exit(ExitCode.INVALID_INPUT);
           }
           customerType = ct;
         }
@@ -185,13 +186,13 @@ export function registerSepComplianceCommands(program: Command): void {
             );
           }
           writeResult(result, options, formatSep9KycFieldValidationReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           spinner.fail(message);
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, exitCodeForError(err));
           logger.error(message);
-          process.exit(1);
+          process.exit(exitCodeForError(err));
         }
       },
     );
@@ -221,9 +222,9 @@ export function registerSepComplianceCommands(program: Command): void {
 
         if (!options.file && options.toml === undefined && !options.anchor) {
           const msg = 'Provide one of --file, --toml, or --anchor.';
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
 
         const spinner = makeSpinner(
@@ -251,13 +252,13 @@ export function registerSepComplianceCommands(program: Command): void {
             options,
             formatSep3RecoveryTransactionInspectionReport(result),
           );
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           spinner.fail(message);
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, exitCodeForError(err));
           logger.error(message);
-          process.exit(1);
+          process.exit(exitCodeForError(err));
         }
       },
     );
@@ -287,9 +288,9 @@ export function registerSepComplianceCommands(program: Command): void {
 
         if (!options.file && options.txrep === undefined && !options.stdin) {
           const msg = 'Provide one of --file, --txrep, or --stdin.';
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
 
         let inline: string | undefined = options.txrep;
@@ -315,13 +316,13 @@ export function registerSepComplianceCommands(program: Command): void {
             );
           }
           writeResult(result, options, formatSep11PaymentPathInspectionReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           spinner.fail(message);
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, exitCodeForError(err));
           logger.error(message);
-          process.exit(1);
+          process.exit(exitCodeForError(err));
         }
       },
     );
@@ -360,16 +361,16 @@ export function registerSepComplianceCommands(program: Command): void {
 
         if (!hasOffline && !hasLive) {
           const msg = 'Provide one of --file, --stdin, --response, or --anchor.';
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
 
         if (hasLive && (!options.transactionId || !options.jwt)) {
           const msg = 'Live mode requires both --transaction-id and --jwt.';
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
 
         let inline: string | undefined = options.response;
@@ -398,13 +399,13 @@ export function registerSepComplianceCommands(program: Command): void {
             );
           }
           writeResult(result, options, formatSep31TransactionInspectionReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           spinner.fail(message);
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, exitCodeForError(err));
           logger.error(message);
-          process.exit(1);
+          process.exit(exitCodeForError(err));
         }
       },
     );

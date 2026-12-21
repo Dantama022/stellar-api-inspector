@@ -9,6 +9,7 @@ import { logger } from '../../utils/logger';
 import { outputJsonError } from '../../output/json';
 import { runPeerChurnAnalysis } from '../../services/stellar-core-peer-churn-analysis';
 import { formatPeerChurnAnalysisReport } from '../../output/stellar-core-peer-churn-analysis-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -25,10 +26,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`Error: ${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readJsonFile(filePath: string, json?: boolean): unknown {
@@ -38,7 +39,7 @@ function readJsonFile(filePath: string, json?: boolean): unknown {
   } catch (err) {
     return fail(
       `Unable to read file '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
   try {
@@ -46,7 +47,7 @@ function readJsonFile(filePath: string, json?: boolean): unknown {
   } catch (err) {
     return fail(
       `Invalid JSON in '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
 }
@@ -122,10 +123,10 @@ export function registerIssue436Commands(program: Command): void {
           emit(report, options, formatPeerChurnAnalysisReport(report));
 
           if (report.summary.warningCount > 0 || report.summary.errorCount > 0) {
-            process.exitCode = 1;
+            reportFindings(report.summary.errorCount > 0 ? 'error' : 'warning');
           }
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );

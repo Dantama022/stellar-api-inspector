@@ -1,6 +1,7 @@
 import { Horizon } from '@stellar/stellar-sdk';
 import { logger } from '../utils/logger';
 import { TrustlineAuditResult, auditTrustlines } from '../services/trustline-audit';
+import { recordHandledError } from '../cli/exit-codes';
 
 export interface AccountAuditResult {
   accountId: string;
@@ -122,6 +123,7 @@ export async function auditAccount(
       trustlineAudit,
     };
   } catch (err: unknown) {
+    recordHandledError(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Account audit failed for ${accountId}: ${message}`);
     return null;

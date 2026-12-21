@@ -60,7 +60,6 @@ class Logger {
   private jsonMode = false;
   private diagnosticsEnabled = false;
   private diagnosticCounters: Record<string, number> = {};
-=======
 
   setLevel(level: LogLevel): void {
     this.level = level;

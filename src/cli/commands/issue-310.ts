@@ -14,6 +14,7 @@ import {
   ServiceManagerStatus,
 } from '../../services/stellar-core-shutdown-diagnostics';
 import { formatCoreShutdownDiagnosticsReport } from '../../output/stellar-core-shutdown-diagnostics-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -26,10 +27,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readJsonFile(filePath: string, label: string, json?: boolean): unknown {
@@ -39,7 +40,7 @@ function readJsonFile(filePath: string, label: string, json?: boolean): unknown 
   } catch (err) {
     fail(
       `Unable to read ${label} '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
   try {
@@ -47,7 +48,7 @@ function readJsonFile(filePath: string, label: string, json?: boolean): unknown 
   } catch (err) {
     fail(
       `Invalid JSON in ${label} '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
 }
@@ -114,7 +115,7 @@ export function registerIssue310Commands(program: Command): void {
           } catch (err) {
             fail(
               `Unable to read log file '${options.logFile}': ${err instanceof Error ? err.message : String(err)}`,
-              options.json,
+              options.json, exitCodeForError(err),
             );
           }
           input.logLines = raw.split('\n').filter((l) => l.trim().length > 0);
@@ -124,12 +125,12 @@ export function registerIssue310Commands(program: Command): void {
         try {
           report = diagnoseShutdownReadiness(input);
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
 
         emit(report, options, formatCoreShutdownDiagnosticsReport(report));
 
-        if (report.status === 'abnormal') process.exitCode = 1;
+        if (report.status === 'abnormal') reportFindings('error');
       },
     );
 }

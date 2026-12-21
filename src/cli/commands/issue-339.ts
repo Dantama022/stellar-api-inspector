@@ -14,6 +14,7 @@ import {
   inspectInflationDestinationOffline,
   InflationDestinationInspection,
 } from '../../inspectors/inflation-destination';
+import { ExitCode, exitCodeForError, exitCodeForMissingResult } from '../exit-codes';
 
 function formatInspection(inspection: InflationDestinationInspection): string {
   let text = `\n${chalk.bold.green('=== Legacy Inflation Destination ===')}\n\n`;
@@ -56,9 +57,9 @@ export function registerIssue339Commands(program: Command): void {
 
         if (Boolean(accountId) === Boolean(options.file)) {
           const message = 'Provide exactly one of an account ID or --file <path>.';
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
           logger.error(message);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
 
         let inspection: InflationDestinationInspection | null;
@@ -69,32 +70,32 @@ export function registerIssue339Commands(program: Command): void {
             raw = JSON.parse(readFileSync(options.file, 'utf8'));
           } catch (err: unknown) {
             const message = `Unable to read fixture ${options.file}: ${err instanceof Error ? err.message : String(err)}`;
-            if (options.json) outputJsonError(message);
+            if (options.json) outputJsonError(message, exitCodeForError(err));
             logger.error(message);
-            process.exit(1);
+            process.exit(exitCodeForError(err));
           }
           const offline = inspectInflationDestinationOffline(raw);
           if (!offline.inspection) {
             const message = offline.error ?? 'Failed to inspect fixture';
-            if (options.json) outputJsonError(message);
+            if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
             logger.error(message);
-            process.exit(1);
+            process.exit(ExitCode.INVALID_INPUT);
           }
           inspection = offline.inspection;
         } else {
           if (!StrKey.isValidEd25519PublicKey(accountId as string)) {
             const message =
               'Invalid Stellar account ID. Must be a 56-character string starting with G.';
-            if (options.json) outputJsonError(message);
+            if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
             logger.error(message);
-            process.exit(1);
+            process.exit(ExitCode.INVALID_INPUT);
           }
           inspection = await inspectInflationDestination(options.horizon, accountId as string);
           if (!inspection) {
             const message = 'Account not found or Horizon unreachable';
-            if (options.json) outputJsonError(message);
+            if (options.json) outputJsonError(message, exitCodeForMissingResult());
             logger.error(message);
-            process.exit(1);
+            process.exit(exitCodeForMissingResult());
           }
         }
 

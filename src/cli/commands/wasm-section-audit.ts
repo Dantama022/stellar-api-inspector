@@ -24,6 +24,7 @@ import {
   formatWasmSegmentsReport,
   formatWasmTypesReport,
 } from '../../output/wasm-section-audit-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 interface CommonOptions {
   json?: boolean;
@@ -41,10 +42,10 @@ function emit(data: unknown, options: CommonOptions, text: string): void {
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readWasmFile(file: string, json?: boolean): Buffer {
@@ -96,11 +97,11 @@ export function registerWasmSectionAuditCommands(program: Command): void {
           mode: options.mode as 'active' | 'passive' | 'declarative' | undefined,
         });
         emit(report, options, formatWasmSegmentsReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM segment audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });
@@ -133,11 +134,11 @@ export function registerWasmSectionAuditCommands(program: Command): void {
             unusedOnly: Boolean(options.unusedOnly),
           });
           emit(report, options, formatWasmTypesReport(report));
-          if (!report.valid) process.exitCode = 1;
+          if (!report.valid) reportFindings('error');
         } catch (err) {
           fail(
             `WASM type inspection failed: ${err instanceof Error ? err.message : String(err)}`,
-            options.json,
+            options.json, exitCodeForError(err),
           );
         }
       },
@@ -170,11 +171,11 @@ export function registerWasmSectionAuditCommands(program: Command): void {
             errorsOnly: Boolean(options.errorsOnly),
           });
           emit(report, options, formatWasmCodeReport(report));
-          if (!report.valid) process.exitCode = 1;
+          if (!report.valid) reportFindings('error');
         } catch (err) {
           fail(
             `WASM code section audit failed: ${err instanceof Error ? err.message : String(err)}`,
-            options.json,
+            options.json, exitCodeForError(err),
           );
         }
       },
@@ -197,11 +198,11 @@ export function registerWasmSectionAuditCommands(program: Command): void {
       try {
         const report = auditWasmDataCount(wasm, { functionIndex });
         emit(report, options, formatWasmDataCountReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM data count audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });

@@ -16,6 +16,7 @@ import {
 import { formatTrustlineLimitUtilization } from '../../output/trustline-limit-utilization';
 import { auditTimeBounds } from '../../services/time-bounds-readiness';
 import { formatTimeBoundsReadiness } from '../../output/time-bounds-readiness';
+import { ExitCode } from '../exit-codes';
 
 function collect(value: string, previous: string[]): string[] {
   return previous.concat([value]);
@@ -62,9 +63,9 @@ function fail(
   options: { json?: boolean },
 ): never {
   spinner.fail(message);
-  if (options.json) outputJsonError(message);
+  if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
   logger.error(message);
-  process.exit(1);
+  process.exit(ExitCode.INVALID_INPUT);
 }
 
 export function registerRdjSavyyCommands(program: Command): void {

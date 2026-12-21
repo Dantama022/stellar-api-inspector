@@ -12,6 +12,7 @@ import {
   EnvelopeSignatureInventory,
   SignatureCollectionInventory,
 } from '../../inspectors/envelope-signature-inventory';
+import { ExitCode } from '../exit-codes';
 
 function formatCollection(collection: SignatureCollectionInventory, title: string): string {
   let text = `\n${chalk.bold.cyan(`--- ${title} (${collection.signatureCount}) ---`)}\n`;
@@ -77,9 +78,9 @@ export function registerIssue340Commands(program: Command): void {
       const result = inventoryEnvelopeSignatures(xdr);
       if (!result.inventory) {
         const message = result.error ?? 'Failed to inventory envelope signatures';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (options.json) {

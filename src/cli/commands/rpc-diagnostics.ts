@@ -27,6 +27,7 @@ import {
   resolveExpectedNetwork,
   verifyNetworkIdentity,
 } from '../../services/rpc-network-identity';
+import { exitCodeForError } from '../exit-codes';
 
 interface BaseOptions {
   json?: boolean;
@@ -49,9 +50,9 @@ async function run(options: BaseOptions, fn: () => Promise<[unknown, string]> | 
     emit(data, options, text);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (options.json) outputJsonError(message);
+    if (options.json) outputJsonError(message, exitCodeForError(err));
     process.stderr.write(`${message}\n`);
-    process.exit(1);
+    process.exit(exitCodeForError(err));
   }
 }
 

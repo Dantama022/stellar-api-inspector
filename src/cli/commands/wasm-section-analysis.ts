@@ -20,6 +20,7 @@ import {
   analyzeSectionDependencies,
   Finding,
 } from '../../services/wasm-section-analysis';
+import { exitCodeForError } from '../exit-codes';
 
 interface BaseOptions {
   json?: boolean;
@@ -42,9 +43,9 @@ function run(file: string, options: BaseOptions, fn: (wasm: Buffer) => [unknown,
     emit(data, options, text);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (options.json) outputJsonError(message);
+    if (options.json) outputJsonError(message, exitCodeForError(err));
     process.stderr.write(`${message}\n`);
-    process.exit(1);
+    process.exit(exitCodeForError(err));
   }
 }
 

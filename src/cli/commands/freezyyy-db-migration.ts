@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { Command } from 'commander';
 import { auditMigrationCompatibility, formatMigrationAuditText } from '../../services/freezyyy-db-migration-compat';
+import { exitCodeForError } from '../exit-codes';
 
 /** Reads JSON files only; never opens a database or applies migrations. */
 export function registerFreezyyyDbMigrationCommands(program: Command): void {
@@ -19,7 +20,7 @@ export function registerFreezyyyDbMigrationCommands(program: Command): void {
         process.stdout.write(options.json ? `${JSON.stringify(audit, null, 2)}\n` : `${formatMigrationAuditText(audit)}\n`);
       } catch (err) {
         process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     });
 }

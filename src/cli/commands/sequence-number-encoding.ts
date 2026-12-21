@@ -4,6 +4,7 @@ import {
   formatSequenceNumberEncoding,
   inspectSequenceNumber,
 } from '../../services/sequence-number-encoding';
+import { exitCodeForError } from '../exit-codes';
 
 function readInput(file: string): string {
   return file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(file, 'utf8');
@@ -37,7 +38,7 @@ export function registerSequenceNumberEncodingCommands(program: Command): void {
           const message = err instanceof Error ? err.message : String(err);
           if (options.json) process.stdout.write(JSON.stringify({ ok: false, error: { message } }, null, 2) + '\n');
           else process.stderr.write(`Error: ${message}\n`);
-          process.exitCode = 1;
+          process.exitCode = exitCodeForError(err);
         }
       },
     );

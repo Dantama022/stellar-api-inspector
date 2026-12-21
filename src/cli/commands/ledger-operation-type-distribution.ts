@@ -11,6 +11,7 @@ import {
   formatOperationTypeDistributionReport,
   formatOperationTypeDistributionReportJson,
 } from '../../utils/ledger-operation-type-distribution-output';
+import { exitCodeForError } from '../exit-codes';
 
 export interface LedgerOperationTypeDistributionCliOptions {
   groupByLedger?: boolean;
@@ -233,7 +234,7 @@ export function registerLedgerOperationTypeDistributionCommand(program: Command)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         process.stderr.write(`Error: ${message}\n`);
-        process.exitCode = 1;
+        process.exitCode = exitCodeForError(error);
       }
     });
 }

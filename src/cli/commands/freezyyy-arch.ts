@@ -18,6 +18,7 @@ import { auditLiquidityPool, validatePoolId } from '../../services/liquidity-poo
 import { formatPoolAuditReport } from '../../output/liquidity-pool-audit-report';
 import { reconcileAssetFlow } from '../../services/asset-flow-reconciliation';
 import { formatAssetFlowReport } from '../../output/asset-flow-report';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
 interface CommonOptions {
   horizon: string;
@@ -44,11 +45,11 @@ function emit(data: unknown, options: CommonOptions, text: string): void {
   }
 }
 
-function fail(message: string, options: CommonOptions, spinner?: { fail: (m?: string) => void }) {
+function fail(message: string, options: CommonOptions, spinner?: { fail: (m?: string) => void }, exitCode: number = ExitCode.INVALID_INPUT) {
   spinner?.fail(message);
-  if (options.json) outputJsonError(message);
+  if (options.json) outputJsonError(message, exitCode);
   logger.error(message);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 export function registerFreezyyyArchCommands(program: Command): void {
@@ -68,7 +69,7 @@ export function registerFreezyyyArchCommands(program: Command): void {
         spinner.succeed('Ledger inclusion verification complete.');
         emit(report, options, formatLedgerInclusionReport(report));
       } catch (err: unknown) {
-        fail(err instanceof Error ? err.message : String(err), options, spinner);
+        fail(err instanceof Error ? err.message : String(err), options, spinner, exitCodeForError(err));
       }
     });
 
@@ -100,7 +101,7 @@ export function registerFreezyyyArchCommands(program: Command): void {
                 .filter(Boolean),
             );
           } catch (err) {
-            fail(`Could not read ${options.file}: ${err instanceof Error ? err.message : err}`, options);
+            fail(`Could not read ${options.file}: ${err instanceof Error ? err.message : err}`, options, undefined, exitCodeForError(err));
           }
         }
         const spinner = startSpinner('Auditing sequence queue...', !!options.json);
@@ -111,7 +112,7 @@ export function registerFreezyyyArchCommands(program: Command): void {
           spinner.succeed('Sequence queue audit complete.');
           emit(report, options, formatSequenceQueueReport(report));
         } catch (err: unknown) {
-          fail(err instanceof Error ? err.message : String(err), options, spinner);
+          fail(err instanceof Error ? err.message : String(err), options, spinner, exitCodeForError(err));
         }
       },
     );
@@ -135,7 +136,7 @@ export function registerFreezyyyArchCommands(program: Command): void {
         spinner.succeed('Liquidity pool audit complete.');
         emit(report, options, formatPoolAuditReport(report));
       } catch (err: unknown) {
-        fail(err instanceof Error ? err.message : String(err), options, spinner);
+        fail(err instanceof Error ? err.message : String(err), options, spinner, exitCodeForError(err));
       }
     });
 
@@ -162,7 +163,7 @@ export function registerFreezyyyArchCommands(program: Command): void {
         spinner.succeed('Asset flow reconciliation complete.');
         emit(report, options, formatAssetFlowReport(report));
       } catch (err: unknown) {
-        fail(err instanceof Error ? err.message : String(err), options, spinner);
+        fail(err instanceof Error ? err.message : String(err), options, spinner, exitCodeForError(err));
       }
     });
 }

@@ -35,6 +35,7 @@ import {
   SupportedXdrType,
 } from '../../services/xdr-roundtrip-audit';
 import { formatXdrRoundtripAuditReport } from '../../output/xdr-roundtrip-audit-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -51,10 +52,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readStdin(): Promise<string> {
@@ -104,7 +105,7 @@ export function registerSepCompliance4Commands(program: Command): void {
           } catch (err) {
             fail(
               `Could not read file: ${err instanceof Error ? err.message : String(err)}`,
-              options.json,
+              options.json, exitCodeForError(err),
             );
           }
         }
@@ -118,9 +119,9 @@ export function registerSepCompliance4Commands(program: Command): void {
         try {
           const result = await auditOperationCount({ envelopeXdr });
           emit(result, options, formatOperationCountAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -158,7 +159,7 @@ export function registerSepCompliance4Commands(program: Command): void {
           } catch (err) {
             fail(
               `Could not read primary file: ${err instanceof Error ? err.message : String(err)}`,
-              options.json,
+              options.json, exitCodeForError(err),
             );
           }
         } else if (options.stdin) {
@@ -177,7 +178,7 @@ export function registerSepCompliance4Commands(program: Command): void {
         } catch (err) {
           fail(
             `Could not parse primary JSON: ${err instanceof Error ? err.message : String(err)}`,
-            options.json,
+            options.json, exitCodeForError(err),
           );
         }
 
@@ -193,7 +194,7 @@ export function registerSepCompliance4Commands(program: Command): void {
           } catch (err) {
             fail(
               `Could not read/parse secondary file: ${err instanceof Error ? err.message : String(err)}`,
-              options.json,
+              options.json, exitCodeForError(err),
             );
           }
         }
@@ -201,9 +202,9 @@ export function registerSepCompliance4Commands(program: Command): void {
         try {
           const result = await auditSorobanEventOrdering({ primary, secondary });
           emit(result, options, formatSorobanEventOrderingAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -250,7 +251,7 @@ export function registerSepCompliance4Commands(program: Command): void {
           } catch (err) {
             fail(
               `Could not read/parse comparison file: ${err instanceof Error ? err.message : String(err)}`,
-              options.json,
+              options.json, exitCodeForError(err),
             );
           }
         }
@@ -262,9 +263,9 @@ export function registerSepCompliance4Commands(program: Command): void {
             compareWith,
           });
           emit(result, options, formatNetworkFingerprintReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -307,7 +308,7 @@ export function registerSepCompliance4Commands(program: Command): void {
           } catch (err) {
             fail(
               `Could not read file: ${err instanceof Error ? err.message : String(err)}`,
-              options.json,
+              options.json, exitCodeForError(err),
             );
           }
         }
@@ -338,9 +339,9 @@ export function registerSepCompliance4Commands(program: Command): void {
             type: options.type as SupportedXdrType | undefined,
           });
           emit(result, options, formatXdrRoundtripAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );

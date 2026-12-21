@@ -14,6 +14,7 @@ import https from 'https';
 import http from 'http';
 import { URL } from 'url';
 import { xdr } from '@stellar/stellar-sdk';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -28,13 +29,13 @@ function emit(text: string, opts: { json?: boolean; output?: string }, data?: un
   }
 }
 
-function fail(message: string, json?: boolean): never {
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
   if (json) {
     process.stderr.write(JSON.stringify({ success: false, error: message }, null, 2) + '\n');
   } else {
     process.stderr.write(`Error: ${message}\n`);
   }
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 // ---------------------------------------------------------------------------
@@ -591,10 +592,10 @@ export function registerEmeka12Commands(program: Command): void {
       try {
         result = await auditHorizonCors(options.horizon, options.origin ?? null, options.method ?? null, requestHeaders);
       } catch (err) {
-        fail((err as Error).message, options.json);
+        fail((err as Error).message, options.json, exitCodeForError(err));
       }
       emit(formatCorsAuditReport(result!), options, result!);
-      if (!result!.accessible) process.exitCode = 1;
+      if (!result!.accessible) reportFindings('error');
     });
 
   // ISSUE-190 (#284) — Transaction result XDR inspection
@@ -616,7 +617,7 @@ export function registerEmeka12Commands(program: Command): void {
       }
       const result = inspectTransactionResultXdr(xdrStr!);
       emit(formatTxResultReport(result), options, result);
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 
   // ISSUE-239 (#340) — Overlay XDR round-trip integrity audit
@@ -639,7 +640,7 @@ export function registerEmeka12Commands(program: Command): void {
       }
       const result = auditOverlayXdrRoundTrip(xdrStr!, options.type as OverlayMessageType);
       emit(formatRoundTripReport(result), options, result);
-      if (!result.byteMatch || result.issues.length > 0) process.exitCode = 1;
+      if (!result.byteMatch || result.issues.length > 0) reportFindings('error');
     });
 
   // ISSUE-240 (#341) — Soroban WASM import/export dependency audit
@@ -652,6 +653,6 @@ export function registerEmeka12Commands(program: Command): void {
     .action((wasmFile: string, options) => {
       const result = auditWasmDependencies(wasmFile);
       emit(formatWasmAuditReport(result), options, result);
-      if (result.status === 'failed' || result.issues.length > 0) process.exitCode = 1;
+      if (result.status === 'failed' || result.issues.length > 0) reportFindings('error');
     });
 }

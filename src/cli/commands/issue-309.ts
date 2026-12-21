@@ -18,6 +18,7 @@ import {
   formatRpcRecordingReport,
   formatRpcReplayReport,
 } from '../../output/soroban-rpc-recorder-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -30,10 +31,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function collect(value: string, previous: string[]): string[] {
@@ -47,7 +48,7 @@ function readJsonFile(filePath: string, label: string, json?: boolean): unknown 
   } catch (err) {
     fail(
       `Unable to read ${label} '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
   try {
@@ -55,7 +56,7 @@ function readJsonFile(filePath: string, label: string, json?: boolean): unknown 
   } catch (err) {
     fail(
       `Invalid JSON in ${label} '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
 }
@@ -108,7 +109,7 @@ export function registerIssue309Commands(program: Command): void {
           };
           report = buildRecording(input);
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
 
         if (options.save) {
@@ -118,7 +119,7 @@ export function registerIssue309Commands(program: Command): void {
 
         emit(report, options, formatRpcRecordingReport(report));
 
-        if (report.status === 'invalid') process.exitCode = 1;
+        if (report.status === 'invalid') reportFindings('error');
       },
     );
 
@@ -158,12 +159,12 @@ export function registerIssue309Commands(program: Command): void {
           };
           report = replayRecording(input);
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
 
         emit(report, options, formatRpcReplayReport(report));
 
-        if (report.status === 'invalid') process.exitCode = 1;
+        if (report.status === 'invalid') reportFindings('error');
       },
     );
 }
