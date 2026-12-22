@@ -183,6 +183,7 @@ import { formatWorkflowCostReport } from '../output/workflow-cost-attribution-re
 import { registerOgunu7747Commands } from './commands/ogunu7747';
 import { registerLedgerOperationTypeDistributionCommands } from './commands/ledger-operation-type-distribution';
 import { registerIssue538Commands } from './commands/issue-538';
+import { registerIssue539Commands } from './commands/issue-539';
 import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analysis';
 import { registerWasmBinaryCommands } from './commands/wasm-binary';
 import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit';
@@ -4577,6 +4578,7 @@ registerFrancisAssignedCommands(program);
 registerOgunAssignedCommands(program);
 registerUdokaAssignedCommands(program);
 registerIssue538Commands(program);
+registerIssue539Commands(program);
 
 // ---------------------------------------------------------------------------
 // ISSUE-377: Stellar Account Recovery Readiness Assessment
