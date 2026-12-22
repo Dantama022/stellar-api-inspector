@@ -1725,6 +1725,16 @@ npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr --include-tx-hashe
 
 This report focuses on operation type distribution only; it does not analyze operation results, operation ordering, or asset flows.
 
+### Local Network Integration Tests
+
+Run the inspector against a disposable Stellar network on your own machine instead of public endpoints (requires Docker):
+
+```bash
+npm run local-net -- test --managed
+```
+
+This starts Stellar Core, Horizon, Soroban RPC and Friendbot, runs the integration scenarios, and removes the network again. See [docs/local-integration-testing.md](./docs/local-integration-testing.md) for configuration, exit codes and limitations.
+
 ### Options
 - `-j, --json`: Return raw JSON instead of formatted CLI tables (great for shell pipelines).
 - `-o, --output <path>`: Save inspection output directly to a file (JSON or Markdown).

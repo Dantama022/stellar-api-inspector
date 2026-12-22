@@ -186,3 +186,27 @@ export function getEndpointOrigin(url: string): string {
 export function areEndpointsEquivalent(a: string, b: string): boolean {
   return canonicalizeEndpointUrl(a) === canonicalizeEndpointUrl(b);
 }
+
+/**
+ * True when the hostname refers to this machine (`localhost`, 127.0.0.0/8 or
+ * `::1`). Expects a hostname as produced by `new URL()`, which canonicalizes
+ * alternative IPv4 spellings; IPv6 brackets are optional.
+ */
+export function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return host === 'localhost' || host === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
+/**
+ * Options for `new Horizon.Server(url, ...)`. The SDK refuses plain HTTP unless
+ * told otherwise; only loopback endpoints (a local network) are exempted, so
+ * remote endpoints still require HTTPS.
+ */
+export function horizonServerOptions(url: string): { allowHttp: boolean } {
+  try {
+    const parsed = new URL(url);
+    return { allowHttp: parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname) };
+  } catch {
+    return { allowHttp: false };
+  }
+}
