@@ -185,6 +185,7 @@ import { registerLedgerOperationTypeDistributionCommands } from './commands/ledg
 import { registerIssue538Commands } from './commands/issue-538';
 import { registerIssue539Commands } from './commands/issue-539';
 import { registerIssue540Commands } from './commands/issue-540';
+import { registerIssue541Commands } from './commands/issue-541';
 import { registerWasmStaticAnalysisCommands } from './commands/wasm-static-analysis';
 import { registerWasmBinaryCommands } from './commands/wasm-binary';
 import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit';
@@ -4581,6 +4582,7 @@ registerUdokaAssignedCommands(program);
 registerIssue538Commands(program);
 registerIssue539Commands(program);
 registerIssue540Commands(program);
+registerIssue541Commands(program);
 
 // ---------------------------------------------------------------------------
 // ISSUE-377: Stellar Account Recovery Readiness Assessment
