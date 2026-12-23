@@ -47,6 +47,8 @@ import {
 import { runInteractiveMode } from '../prompts/main-menu';
 import { inspectTls } from '../services/tls-inspector';
 import dotenv from 'dotenv';
+import { disposePlugins, setupPlugins } from '../plugins/cli';
+import { INSPECTOR_VERSION } from '../plugins/types';
 
 dotenv.config();
 
@@ -55,7 +57,7 @@ const program = new Command();
 program
   .name('stellar-api-inspector')
   .description('🔍 CLI inspection and health-checking tool for Stellar & Soroban endpoints')
-  .version('1.0.0');
+  .version(INSPECTOR_VERSION);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -2057,18 +2059,24 @@ program
     },
   );
 
-if (process.argv.length <= 2) {
-  runInteractiveMode(process.argv, async (argv) => {
-    await program.parseAsync(argv);
-  }).catch((err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.error(message);
-    process.exit(1);
-  });
-} else {
-  program.parseAsync(process.argv).catch((err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.error(message);
-    process.exit(1);
-  });
+async function main(): Promise<void> {
+  // Plugins are loaded only from the explicit registry; failures never block core commands.
+  const pluginState = await setupPlugins(program);
+  try {
+    if (process.argv.length <= 2) {
+      await runInteractiveMode(process.argv, async (argv) => {
+        await program.parseAsync(argv);
+      });
+    } else {
+      await program.parseAsync(process.argv);
+    }
+  } finally {
+    await disposePlugins(pluginState);
+  }
 }
+
+main().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  logger.error(message);
+  process.exit(1);
+});
