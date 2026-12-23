@@ -47,6 +47,33 @@ import {
 import { runInteractiveMode } from '../prompts/main-menu';
 import { inspectTls } from '../services/tls-inspector';
 import dotenv from 'dotenv';
+import {
+  beginCommandDeadline,
+  installSdkTimeouts,
+  getDefaultTimeoutPolicy,
+  isTimeoutExplicit,
+  parseTimeoutOptions,
+  parseTimeoutValue,
+  resolveTimeoutPolicy,
+  setDefaultTimeoutPolicy,
+  timeoutOptionsFromEnv,
+  type TimeoutPolicy,
+} from '../utils/timeout';
+import {
+  getCancellation,
+  installSignalHandlers,
+  checkpoint,
+  type CancelSource,
+} from '../utils/cancellation';
+import { ExitCode } from '../utils/exit-codes';
+import {
+  concurrencyOptionsFromEnv,
+  parseConcurrencyOptions,
+  resolveConcurrency,
+  setConcurrencyConfig,
+  type PoolName,
+} from '../utils/concurrency';
+import { reportCancellation } from '../output/json';
 import { disposePlugins, setupPlugins } from '../plugins/cli';
 import { INSPECTOR_VERSION } from '../plugins/types';
 
@@ -57,6 +84,27 @@ const program = new Command();
 program
   .name('stellar-api-inspector')
   .description('🔍 CLI inspection and health-checking tool for Stellar & Soroban endpoints')
+  // Global options must precede the subcommand; the same flags after a
+  // subcommand are command-level overrides.
+  .enablePositionalOptions()
+  .option(
+    '--connect-timeout <duration>',
+    'Max time to establish a connection / receive response headers (default 10s; e.g. 5000, 5s)',
+  )
+  .option(
+    '--response-timeout <duration>',
+    'Max time for a single request until its body is read (default 30s)',
+  )
+  .option(
+    '--overall-timeout <duration>',
+    'Max time for the whole command, across all requests and pages (default 120s)',
+  )
+  .option(
+    '--concurrency <n>',
+    'Max simultaneous requests for both Horizon and Soroban RPC (default: Horizon 6, Soroban 4)',
+  )
+  .option('--horizon-concurrency <n>', 'Max simultaneous Horizon requests (default 6)')
+  .option('--soroban-concurrency <n>', 'Max simultaneous Soroban RPC requests (default 4)')
   .version(INSPECTOR_VERSION);
 
 // ---------------------------------------------------------------------------
@@ -68,6 +116,8 @@ program
  * In JSON mode all spinner output must stay off stdout so the JSON stream
  * remains clean and parseable by tools like jq.
  */
+const activeSpinners = new Set<{ stop(): unknown }>();
+
 function makeSpinner(text: string, jsonMode: boolean) {
   if (jsonMode) {
     // Return a no-op spinner so callers don't need to guard every call site.
@@ -77,7 +127,18 @@ function makeSpinner(text: string, jsonMode: boolean) {
       start: () => noopSpinner,
     };
   }
-  return ora(text);
+  const spinner = ora(text);
+  activeSpinners.add(spinner);
+  // After an interruption the spinner must not print a misleading success/failure line.
+  for (const method of ['succeed', 'fail', 'warn', 'info'] as const) {
+    const original = spinner[method].bind(spinner);
+    spinner[method] = ((msg?: string) => {
+      activeSpinners.delete(spinner);
+      if (getCancellation().isCancelled) return spinner.stop();
+      return original(msg);
+    }) as typeof spinner.succeed;
+  }
+  return spinner;
 }
 
 const noopSpinner = {
@@ -113,6 +174,8 @@ function writeResult(
   options: { json?: boolean; output?: string },
   prettyText: string,
 ): void {
+  // Policy: nothing produced after cancellation is written as a finished report.
+  if (getCancellation().isCancelled) return;
   if (options.json) {
     const jsonStr = JSON.stringify({ ok: true, data }, null, 2);
     if (options.output) {
@@ -1066,7 +1129,10 @@ program
   .description('Compare configuration, compatibility, and health across multiple Stellar endpoints')
   .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
   .option('-o, --output <path>', 'Save output to file')
-  .option('-t, --timeout <ms>', 'Request timeout in milliseconds', '10000')
+  .option(
+    '-t, --timeout <duration>',
+    'Per-request connect+response timeout (default 10s unless global timeouts are set; e.g. 5000, 5s)',
+  )
   .action(
     async (urls: string[], options: { json?: boolean; output?: string; timeout?: string }) => {
       if (options.json) logger.setJsonMode(true);
@@ -1078,9 +1144,14 @@ program
         process.exit(1);
       }
 
-      const timeout = Number.parseInt(options.timeout ?? '10000', 10);
-      if (!Number.isFinite(timeout) || timeout <= 0) {
-        const message = '--timeout must be a positive integer (milliseconds)';
+      let timeout: number | undefined;
+      try {
+        timeout =
+          options.timeout === undefined
+            ? undefined
+            : parseTimeoutValue(options.timeout, '--timeout');
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
         if (options.json) outputJsonError(message);
         logger.error(message);
         process.exit(1);
@@ -1112,7 +1183,7 @@ program
       // Build human-readable text
       let text = `\n${chalk.bold.green('=== Multi-Endpoint Compatibility Comparison ===')}\n`;
       text += `${chalk.gray(`Checked at: ${result.checkedAt}`)}\n`;
-      text += `${chalk.gray(`Timeout: ${timeout}ms`)}\n\n`;
+      text += `${chalk.gray(`Timeout: ${timeout ?? (isTimeoutExplicit('responseMs') ? getDefaultTimeoutPolicy().responseMs : 10_000)}ms`)}\n\n`;
 
       // Comparison table
       const headerRow = [
@@ -1327,7 +1398,12 @@ program
     text += formatTable(headerRows);
 
     text += `\n${chalk.bold.cyan(`--- Operations (${decoded.operations.length}) ---`)}\n`;
+    // Rendering a very large envelope can take a while: yield so Ctrl+C is honoured.
+    getCancellation().noteLimitation(
+      'parsing a single XDR envelope is atomic and cannot be interrupted midway',
+    );
     for (const op of decoded.operations) {
+      if (op.index % 256 === 0) await checkpoint();
       text += `\n${chalk.yellow(`#${op.index + 1} ${op.type}`)}\n`;
       const opRows = [['Property', 'Value']];
       for (const [key, value] of Object.entries(op.details)) {
@@ -1339,6 +1415,7 @@ program
     text += `\n${chalk.bold.cyan(`--- Signatures (${decoded.signatures.length}) ---`)}\n`;
     const sigRows = [['#', 'Hint', 'Signature (base64)']];
     for (const sig of decoded.signatures) {
+      if (sig.index % 256 === 0) await checkpoint();
       sigRows.push([
         String(sig.index + 1),
         sig.hint,
@@ -2059,7 +2136,118 @@ program
     },
   );
 
+// ---------------------------------------------------------------------------
+// Timeout and concurrency: precedence is command flags > global flags > environment > defaults
+// ---------------------------------------------------------------------------
+
+const TIMEOUT_KEYS: Array<keyof TimeoutPolicy> = ['connectMs', 'responseMs', 'overallMs'];
+
+program.commands
+  .filter((cmd) => cmd.name() !== 'decode')
+  .forEach((cmd) => {
+    const has = (flag: string) => cmd.options.some((o) => o.long === flag);
+    if (!has('--connect-timeout')) {
+      cmd.option('--connect-timeout <duration>', 'Override the connect timeout for this command');
+    }
+    if (!has('--response-timeout')) {
+      cmd.option(
+        '--response-timeout <duration>',
+        'Override the per-request timeout for this command',
+      );
+    }
+    if (!has('--concurrency')) {
+      cmd.option('--concurrency <n>', 'Override max simultaneous requests for this command');
+    }
+    if (!has('--horizon-concurrency')) {
+      cmd.option('--horizon-concurrency <n>', 'Override max simultaneous Horizon requests');
+    }
+    if (!has('--soroban-concurrency')) {
+      cmd.option('--soroban-concurrency <n>', 'Override max simultaneous Soroban RPC requests');
+    }
+    if (!has('--overall-timeout')) {
+      cmd.option(
+        '--overall-timeout <duration>',
+        'Override the overall deadline for this command (raise it for long ranges)',
+      );
+    }
+  });
+
+program.hook('preAction', (thisCommand, actionCommand) => {
+  const opts = actionCommand.opts() as { json?: boolean };
+  try {
+    const fromEnv = timeoutOptionsFromEnv();
+    const fromGlobal = parseTimeoutOptions(thisCommand.opts());
+    const fromCommand = parseTimeoutOptions(
+      actionCommand === thisCommand ? {} : actionCommand.opts(),
+    );
+    const policy = resolveTimeoutPolicy(fromEnv, fromGlobal);
+    const explicit = TIMEOUT_KEYS.filter(
+      (k) => fromEnv[k] !== undefined || fromGlobal[k] !== undefined,
+    );
+    setDefaultTimeoutPolicy(policy, explicit);
+    // Concurrency precedence: command flags > global flags > environment > defaults.
+    const concEnv = concurrencyOptionsFromEnv();
+    const concGlobal = parseConcurrencyOptions(thisCommand.opts());
+    const concCommand = parseConcurrencyOptions(
+      actionCommand === thisCommand ? {} : actionCommand.opts(),
+    );
+    const concurrency = resolveConcurrency(concEnv, concGlobal, concCommand);
+    const concExplicit = (['horizon', 'soroban'] as PoolName[]).filter(
+      (k) =>
+        concEnv[k] !== undefined || concGlobal[k] !== undefined || concCommand[k] !== undefined,
+    );
+    setConcurrencyConfig(concurrency, concExplicit);
+    installSdkTimeouts();
+    beginCommandDeadline(actionCommand.name(), fromCommand);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (opts.json) outputJsonError(message);
+    logger.error(message);
+    process.exit(1);
+  }
+});
+
+/** How long a command may take to wind down after the first interruption. */
+const CANCEL_GRACE_MS = 5000;
+
+function setUpCancellation(): void {
+  const ctx = getCancellation();
+  const realExit = process.exit.bind(process);
+  // Every command reports failures with process.exit(1); once the user has
+  // interrupted, that failure is the interruption.
+  process.exit = ((code?: number) => {
+    if (ctx.isCancelled) {
+      reportCancellation();
+      return realExit(ExitCode.CANCELLED);
+    }
+    return realExit(code);
+  }) as typeof process.exit;
+
+  installSignalHandlers(ctx, {
+    onFirstCancel: (source: CancelSource) => {
+      process.stderr.write(`\n[CANCELLING] ${source} received - stopping and cleaning up...\n`);
+      activeSpinners.forEach((s) => s.stop());
+      activeSpinners.clear();
+      void ctx.runCleanup();
+      // Some steps cannot be interrupted instantly (a synchronous parse, a DNS
+      // lookup). Bound the wait so Ctrl+C always ends the process.
+      const force = setTimeout(() => {
+        ctx.noteLimitation(
+          `a step did not stop within ${CANCEL_GRACE_MS / 1000}s and was abandoned`,
+        );
+        reportCancellation();
+        realExit(ExitCode.CANCELLED);
+      }, CANCEL_GRACE_MS);
+      force.unref?.();
+    },
+    // Cleanup runs once; repeated interrupts are acknowledged by doing nothing.
+    onRepeat: () => undefined,
+  });
+}
+
 async function main(): Promise<void> {
+  setUpCancellation();
+  const ctx = getCancellation();
   // Plugins are loaded only from the explicit registry; failures never block core commands.
   const pluginState = await setupPlugins(program);
   try {
@@ -2072,11 +2260,22 @@ async function main(): Promise<void> {
     }
   } finally {
     await disposePlugins(pluginState);
+    await ctx.runCleanup();
+    ctx.dispose();
+  }
+  if (ctx.isCancelled) {
+    // A command that swallowed the abort and returned normally still did not complete.
+    reportCancellation();
+    process.exit(ExitCode.CANCELLED);
   }
 }
 
 main().catch((err: unknown) => {
+  if (getCancellation().isCancelled) {
+    reportCancellation();
+    process.exit(ExitCode.CANCELLED);
+  }
   const message = err instanceof Error ? err.message : String(err);
   logger.error(message);
-  process.exit(1);
+  process.exit(ExitCode.FAILURE);
 });
