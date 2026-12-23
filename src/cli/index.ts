@@ -210,6 +210,19 @@ import { registerAssetVerificationProfileCommands } from './commands/asset-verif
 import { registerTransactionScenarioCommands } from './commands/transaction-scenarios';
 import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
 
+import {
+  beginCommandDeadline,
+  getDefaultTimeoutPolicy,
+  installSdkTimeouts,
+  isTimeoutExplicit,
+  parseTimeoutOptions,
+  parseTimeoutValue,
+  resolveTimeoutPolicy,
+  setDefaultTimeoutPolicy,
+  timeoutOptionsFromEnv,
+  type TimeoutPolicy,
+} from '../utils/timeout';
+
 dotenv.config();
 
 const program = new Command();
@@ -217,6 +230,21 @@ const program = new Command();
 program
   .name('stellar-api-inspector')
   .description('🔍 CLI inspection and health-checking tool for Stellar & Soroban endpoints')
+  // Global options must precede the subcommand; the same flags after a
+  // subcommand are command-level overrides.
+  .enablePositionalOptions()
+  .option(
+    '--connect-timeout <duration>',
+    'Max time to establish a connection / receive response headers (default 10s; e.g. 5000, 5s)',
+  )
+  .option(
+    '--response-timeout <duration>',
+    'Max time for a single request until its body is read (default 30s)',
+  )
+  .option(
+    '--overall-timeout <duration>',
+    'Max time for the whole command, across all requests and pages (default 120s)',
+  )
   .version('1.0.0');
 
 // ---------------------------------------------------------------------------
@@ -1771,7 +1799,10 @@ program
   .description('Compare configuration, compatibility, and health across multiple Stellar endpoints')
   .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
   .option('-o, --output <path>', 'Save output to file')
-  .option('-t, --timeout <ms>', 'Request timeout in milliseconds', '10000')
+  .option(
+    '-t, --timeout <duration>',
+    'Per-request connect+response timeout (default 10s unless global timeouts are set; e.g. 5000, 5s)',
+  )
   .action(
     async (urls: string[], options: { json?: boolean; output?: string; timeout?: string }) => {
       if (options.json) logger.setJsonMode(true);
@@ -1783,9 +1814,14 @@ program
         process.exit(1);
       }
 
-      const timeout = Number.parseInt(options.timeout ?? '10000', 10);
-      if (!Number.isFinite(timeout) || timeout <= 0) {
-        const message = '--timeout must be a positive integer (milliseconds)';
+      let timeout: number | undefined;
+      try {
+        timeout =
+          options.timeout === undefined
+            ? undefined
+            : parseTimeoutValue(options.timeout, '--timeout');
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
         if (options.json) outputJsonError(message);
         logger.error(message);
         process.exit(1);
@@ -1817,7 +1853,7 @@ program
       // Build human-readable text
       let text = `\n${chalk.bold.green('=== Multi-Endpoint Compatibility Comparison ===')}\n`;
       text += `${chalk.gray(`Checked at: ${result.checkedAt}`)}\n`;
-      text += `${chalk.gray(`Timeout: ${timeout}ms`)}\n\n`;
+      text += `${chalk.gray(`Timeout: ${timeout ?? (isTimeoutExplicit('responseMs') ? getDefaultTimeoutPolicy().responseMs : 10_000)}ms`)}\n\n`;
 
       // Comparison table
       const headerRow = [
@@ -4786,6 +4822,55 @@ registerDiagnosticReportViewerCommands(program);
 // ISSUE-372: Local Command Usage Analytics
 // ---------------------------------------------------------------------------
 registerUsageAnalyticsCommands(program);
+
+// Timeout policy: precedence is command flags > global flags > environment > defaults
+// ---------------------------------------------------------------------------
+
+const TIMEOUT_KEYS: Array<keyof TimeoutPolicy> = ['connectMs', 'responseMs', 'overallMs'];
+
+program.commands
+  .filter((cmd) => cmd.name() !== 'decode')
+  .forEach((cmd) => {
+    const has = (flag: string) => cmd.options.some((o) => o.long === flag);
+    if (!has('--connect-timeout')) {
+      cmd.option('--connect-timeout <duration>', 'Override the connect timeout for this command');
+    }
+    if (!has('--response-timeout')) {
+      cmd.option(
+        '--response-timeout <duration>',
+        'Override the per-request timeout for this command',
+      );
+    }
+    if (!has('--overall-timeout')) {
+      cmd.option(
+        '--overall-timeout <duration>',
+        'Override the overall deadline for this command (raise it for long ranges)',
+      );
+    }
+  });
+
+program.hook('preAction', (thisCommand, actionCommand) => {
+  const opts = actionCommand.opts() as { json?: boolean };
+  try {
+    const fromEnv = timeoutOptionsFromEnv();
+    const fromGlobal = parseTimeoutOptions(thisCommand.opts());
+    const fromCommand = parseTimeoutOptions(
+      actionCommand === thisCommand ? {} : actionCommand.opts(),
+    );
+    const policy = resolveTimeoutPolicy(fromEnv, fromGlobal);
+    const explicit = TIMEOUT_KEYS.filter(
+      (k) => fromEnv[k] !== undefined || fromGlobal[k] !== undefined,
+    );
+    setDefaultTimeoutPolicy(policy, explicit);
+    installSdkTimeouts();
+    beginCommandDeadline(actionCommand.name(), fromCommand);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (opts.json) outputJsonError(message);
+    logger.error(message);
+    process.exit(1);
+  }
+});
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {

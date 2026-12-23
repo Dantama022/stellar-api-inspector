@@ -1,4 +1,5 @@
 import { normalizeHorizonUrl } from '../utils/urls';
+import { timedFetch, withOperationDeadline } from '../utils/timeout';
 
 export interface LedgerRecord {
   sequence: number;
@@ -43,9 +44,12 @@ export interface LedgerAnalysisOptions {
   maxRange?: number;
 }
 
-export async function analyzeLedgerRange(
-  options: LedgerAnalysisOptions,
-): Promise<LedgerAnalysisResult> {
+export function analyzeLedgerRange(options: LedgerAnalysisOptions): Promise<LedgerAnalysisResult> {
+  // Every page of the range shares one overall deadline.
+  return withOperationDeadline('ledger-range', () => analyzeLedgerPages(options));
+}
+
+async function analyzeLedgerPages(options: LedgerAnalysisOptions): Promise<LedgerAnalysisResult> {
   const { startSequence, endSequence } = options;
   const maxRange = options.maxRange ?? 200;
   const normalizedUrl = normalizeHorizonUrl(options.horizonUrl);
@@ -71,7 +75,7 @@ export async function analyzeLedgerRange(
 
     const url = `${normalizedUrl}/ledgers?${params}`;
 
-    const response = await fetch(url, {
+    const response = await timedFetch(url, {
       headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
     });
 

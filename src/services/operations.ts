@@ -5,6 +5,7 @@ import {
   normalizeOperation,
   normalizeOperationType,
 } from '../utils/operation-parser';
+import { timedFetch, withOperationDeadline } from '../utils/timeout';
 
 export interface OperationsQuery {
   horizonUrl: string;
@@ -36,7 +37,12 @@ const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 200;
 const MAX_PAGES = 10;
 
-export async function fetchOperations(query: OperationsQuery): Promise<OperationsResult> {
+export function fetchOperations(query: OperationsQuery): Promise<OperationsResult> {
+  // All pages share one overall deadline.
+  return withOperationDeadline('operations', () => fetchOperationsPages(query));
+}
+
+async function fetchOperationsPages(query: OperationsQuery): Promise<OperationsResult> {
   const limit = clampLimit(query.limit);
   const normalizedType = query.type ? normalizeOperationType(query.type) : undefined;
   const operations: NormalizedOperation[] = [];
@@ -45,7 +51,7 @@ export async function fetchOperations(query: OperationsQuery): Promise<Operation
 
   while (nextUrl && operations.length < limit && pages < MAX_PAGES) {
     pages += 1;
-    const response = await fetch(nextUrl, {
+    const response = await timedFetch(nextUrl, {
       headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
     });
 

@@ -1730,6 +1730,35 @@ This report focuses on operation type distribution only; it does not analyze ope
 - `-o, --output <path>`: Save inspection output directly to a file (JSON or Markdown).
 - `-v, --verbose`: Turn on debug logging.
 
+## Timeouts
+
+Every Horizon and Soroban RPC request (both direct HTTP calls and the Stellar SDK clients) uses one shared timeout policy with three independent deadlines:
+
+| Deadline | Option | Default | Meaning |
+| --- | --- | --- | --- |
+| Connect | `--connect-timeout` | `10s` | Time to establish the connection and receive response headers. For SDK clients this is enforced on the socket connect phase itself. |
+| Response | `--response-timeout` | `30s` | Time for a **single** request, from sending it until its body has been fully read. |
+| Overall | `--overall-timeout` | `120s` | Time for the **whole command**, shared by every request and page it makes. It is never restarted per request, so paginated and multi-request commands stop when the budget is spent. |
+
+Values are durations: `5000` or `5000ms` (milliseconds), `30s`, `2m`. Zero, negative, non-numeric and absurdly large values are rejected with an error that names the offending option.
+
+```bash
+# Global defaults (before the command name)
+stellar-api-inspector --response-timeout 10s --overall-timeout 2m operations --horizon https://horizon.stellar.org
+
+# Command-level override (after the command name) for a long range
+stellar-api-inspector ledgers 1000 1200 --overall-timeout 5m
+```
+
+**Precedence** (highest first): command-level flag, global flag, environment variable (`STELLAR_INSPECTOR_CONNECT_TIMEOUT`, `STELLAR_INSPECTOR_RESPONSE_TIMEOUT`, `STELLAR_INSPECTOR_OVERALL_TIMEOUT`), built-in default. `compare-endpoints` keeps its `-t, --timeout <duration>` flag, which sets both the connect and response timeout per request; without it the command keeps its historical 10s per-request limit unless you configured a global timeout.
+
+**Behaviour**
+
+- When a deadline passes, the in-flight request is aborted (and its connection released), and the command fails with a distinct timeout error such as `Timeout (response): "operations" at https://horizon.example.org/operations exceeded the response timeout of 30000ms after 30002ms`. Timeouts are never reported as HTTP, RPC or connection errors. Programmatically they are `TimeoutError` instances (`code: 'TIMEOUT'`, with `kind`, `limitMs`, `elapsedMs`, `operation`, `endpoint`).
+- Diagnostics include only the endpoint origin and path. Credentials in URLs, query strings, headers, request bodies and long opaque path segments (API keys) are never included.
+- Commands that probe optional data (health checks, RPC inspection) still report an unreachable/slow endpoint as offline, with the timeout message as the reason. If the overall deadline is exhausted part-way through, the command fails rather than presenting partial data as complete.
+- There are no retries; a timed-out request is not repeated. Note that for `tx-test`, a submission that times out may still have reached the network.
+
 ## Contributing
 
 We welcome contributions! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for details on code style, testing, and how to pick up open issues from our roadmap.

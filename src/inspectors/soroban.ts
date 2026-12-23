@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger';
 import { validateHorizonUrl } from '../utils/urls';
+import { rethrowIfOverallTimeout, timedFetch } from '../utils/timeout';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -85,7 +86,7 @@ async function sendJsonRpc<T>(
   method: string,
   params: Record<string, unknown> = {},
 ): Promise<T> {
-  const response = await fetch(url, {
+  const response = await timedFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -164,6 +165,7 @@ export async function inspectSoroban(url: string): Promise<SorobanInfo> {
     networkPassphrase = networkRes?.networkPassphrase ?? networkRes?.passphrase;
     protocolVersion = networkRes?.protocolVersion;
   } catch (err: unknown) {
+    rethrowIfOverallTimeout(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Soroban getNetwork failed for ${url} (non-fatal): ${message}`);
   }
@@ -188,6 +190,7 @@ export async function inspectSoroban(url: string): Promise<SorobanInfo> {
       latestLedgerCloseTimeIso = new Date(ms).toISOString();
     }
   } catch (err: unknown) {
+    rethrowIfOverallTimeout(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Soroban getLatestLedger failed for ${url} (non-fatal): ${message}`);
   }

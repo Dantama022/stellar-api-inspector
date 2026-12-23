@@ -1,5 +1,6 @@
 import { ParsedAsset, assetToHorizonParams, formatAssetLabel } from '../utils/assets';
 import { normalizeHorizonUrl } from '../utils/urls';
+import { timedFetch, withOperationDeadline } from '../utils/timeout';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -84,13 +85,17 @@ const MAX_LIMIT = 200;
 /**
  * Fetch recent trades for an asset pair from Horizon and compute summary stats.
  */
-export async function fetchTrades(query: TradesQuery): Promise<TradesResult> {
+export function fetchTrades(query: TradesQuery): Promise<TradesResult> {
+  return withOperationDeadline('trades', () => fetchTradesOnce(query));
+}
+
+async function fetchTradesOnce(query: TradesQuery): Promise<TradesResult> {
   const limit = clampLimit(query.limit);
   const base = normalizeHorizonUrl(query.horizonUrl);
   const url = buildTradesUrl(base, query.baseAsset, query.counterAsset, limit);
 
   const start = Date.now();
-  const response = await fetch(url, {
+  const response = await timedFetch(url, {
     headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
   });
   const latencyMs = Date.now() - start;
