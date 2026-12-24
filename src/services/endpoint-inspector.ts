@@ -1,3 +1,9 @@
+import {
+  isTimeoutExplicit,
+  timedFetch,
+  withOperationDeadline,
+  type TimeoutPolicy,
+} from '../utils/timeout';
 import { validateHorizonUrl, normalizeHorizonUrl } from '../utils/urls';
 import { logger } from '../utils/logger';
 import {
@@ -107,21 +113,14 @@ export interface EndpointAttribution {
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
 ): Promise<[Response, number]> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
   const start = Date.now();
-  try {
-    const response = await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-    return [response, Date.now() - start];
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  const response = await timedFetch(url, init, {
+    operation: 'compare-endpoints',
+    policy: timeoutMs === undefined ? undefined : { connectMs: timeoutMs, responseMs: timeoutMs },
+  });
+  return [response, Date.now() - start];
 }
 
 /** Sentinel type used for internal offline results before the final return. */
@@ -245,7 +244,7 @@ interface SorobanSuccess {
 async function sorobanRpcCall<T>(
   url: string,
   method: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
 ): Promise<[T, number]> {
   const [response, elapsed] = await fetchWithTimeout(
     url,
@@ -554,6 +553,7 @@ export async function compareEndpoints(
   const inspectResults = await Promise.all(
     orderedTargets.map((target) => detectAndInspect(target.url, timeoutMs, captureHeaders)),
   );
+  cancel.throwIfCancelled({ endpoints: settled });
 
   // Validate network identity against the expected profile when groups were
   // provided. Endpoints whose reported network does not match the profile are

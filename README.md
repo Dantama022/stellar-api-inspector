@@ -1730,6 +1730,104 @@ This report focuses on operation type distribution only; it does not analyze ope
 - `-o, --output <path>`: Save inspection output directly to a file (JSON or Markdown).
 - `-v, --verbose`: Turn on debug logging.
 
+## Timeouts
+
+Every Horizon and Soroban RPC request (both direct HTTP calls and the Stellar SDK clients) uses one shared timeout policy with three independent deadlines:
+
+| Deadline | Option | Default | Meaning |
+| --- | --- | --- | --- |
+| Connect | `--connect-timeout` | `10s` | Time to establish the connection and receive response headers. For SDK clients this is enforced on the socket connect phase itself. |
+| Response | `--response-timeout` | `30s` | Time for a **single** request, from sending it until its body has been fully read. |
+| Overall | `--overall-timeout` | `120s` | Time for the **whole command**, shared by every request and page it makes. It is never restarted per request, so paginated and multi-request commands stop when the budget is spent. |
+
+Values are durations: `5000` or `5000ms` (milliseconds), `30s`, `2m`. Zero, negative, non-numeric and absurdly large values are rejected with an error that names the offending option.
+
+```bash
+# Global defaults (before the command name)
+stellar-api-inspector --response-timeout 10s --overall-timeout 2m operations --horizon https://horizon.stellar.org
+
+# Command-level override (after the command name) for a long range
+stellar-api-inspector ledgers 1000 1200 --overall-timeout 5m
+```
+
+**Precedence** (highest first): command-level flag, global flag, environment variable (`STELLAR_INSPECTOR_CONNECT_TIMEOUT`, `STELLAR_INSPECTOR_RESPONSE_TIMEOUT`, `STELLAR_INSPECTOR_OVERALL_TIMEOUT`), built-in default. `compare-endpoints` keeps its `-t, --timeout <duration>` flag, which sets both the connect and response timeout per request; without it the command keeps its historical 10s per-request limit unless you configured a global timeout.
+
+**Behaviour**
+
+- When a deadline passes, the in-flight request is aborted (and its connection released), and the command fails with a distinct timeout error such as `Timeout (response): "operations" at https://horizon.example.org/operations exceeded the response timeout of 30000ms after 30002ms`. Timeouts are never reported as HTTP, RPC or connection errors. Programmatically they are `TimeoutError` instances (`code: 'TIMEOUT'`, with `kind`, `limitMs`, `elapsedMs`, `operation`, `endpoint`).
+- Diagnostics include only the endpoint origin and path. Credentials in URLs, query strings, headers, request bodies and long opaque path segments (API keys) are never included.
+- Commands that probe optional data (health checks, RPC inspection) still report an unreachable/slow endpoint as offline, with the timeout message as the reason. If the overall deadline is exhausted part-way through, the command fails rather than presenting partial data as complete.
+- There are no retries; a timed-out request is not repeated. Note that for `tx-test`, a submission that times out may still have reached the network.
+
+## Concurrency
+
+Every Horizon and Soroban RPC request (direct HTTP calls and the Stellar SDK clients) passes through one shared concurrency manager. It limits how many requests are **in flight at the same time**; it does not measure throughput, retry, or back off on rate limits.
+
+| Pool | Option | Environment variable | Default |
+| --- | --- | --- | --- |
+| Horizon | `--horizon-concurrency <n>` | `STELLAR_INSPECTOR_HORIZON_CONCURRENCY` | `6` |
+| Soroban RPC | `--soroban-concurrency <n>` | `STELLAR_INSPECTOR_SOROBAN_CONCURRENCY` | `4` |
+| Both | `--concurrency <n>` | `STELLAR_INSPECTOR_CONCURRENCY` | - |
+
+The two pools are independent: a saturated Horizon pool never delays Soroban RPC calls. Values must be whole numbers from `1` to `256`; use `1` to run requests strictly one at a time. Invalid values are rejected before the command runs, with an error that names the offending flag or variable (for example `Invalid --horizon-concurrency value "0". It must be at least 1; ...`) and exit code 1.
+
+```bash
+# Global setting (before the command name)
+stellar-api-inspector --horizon-concurrency 2 health https://a.example https://b.example https://c.example
+
+# Command-level override (after the command name)
+stellar-api-inspector ledgers 1000 1200 --concurrency 1
+```
+
+**Precedence** (highest first): command-level flag, global flag, environment variable, built-in default. Within one layer, a pool-specific option (`--horizon-concurrency`, `--soroban-concurrency`) beats the shared `--concurrency` / `STELLAR_INSPECTOR_CONCURRENCY`.
+
+**Behaviour under high request volume**
+
+- Independent requests (batch health checks, `compare-endpoints`, per-transaction enrichment of account activity, contract + network inspection) run concurrently until the pool's limit is reached.
+- When the limit is reached, further requests wait in a first-in-first-out queue and start as soon as a slot frees up. No request is ever dropped or reordered out of the queue.
+- Time spent queued counts against the **overall** deadline (`--overall-timeout`); the connect and response timers only start once the request actually begins. A request still queued when the overall deadline passes fails with an overall `TimeoutError` and is never sent.
+- `Ctrl+C` removes every queued request without sending it; in-flight requests are aborted as described under Cancellation.
+- A slot is held for exactly one request and is released when it succeeds, fails (HTTP, network, or timeout), or is cancelled. Slots are never held while waiting for another slot, so the manager cannot deadlock. For `fetch`-based calls a non-2xx response releases its slot as soon as headers arrive.
+- Workflows with real dependencies (e.g. look up a value, then use it in the next request) stay sequential because the later request is only issued after the earlier one returns; the limit only affects requests that are independent of each other.
+- Single-request commands are unaffected: one request never waits on an idle pool.
+- Lower the limits (e.g. `--concurrency 2`) for rate-limited public endpoints or small machines; raise them for your own infrastructure. A very large batch with a small limit takes proportionally longer, so raise `--overall-timeout` accordingly.
+
+For library use, `src/utils/concurrency.ts` also exports `mapConcurrent` (ordered results, optional in-flight cap) and `runDependentTasks` (tasks with explicit `dependsOn`; independent tasks run concurrently, dependents only after their dependencies succeed, cycles rejected up front).
+
+## Cancellation (Ctrl+C)
+
+Long-running commands (paginated Horizon reads, ledger ranges, multi-endpoint health/compare, Soroban RPC calls) can be interrupted safely with `Ctrl+C` (`SIGINT`), `SIGTERM`, or `SIGBREAK` on Windows.
+
+On the first interruption the CLI:
+
+1. prints one `[CANCELLING]` line and stops scheduling new requests or pages;
+2. aborts every in-flight HTTP/RPC request (Horizon and Soroban SDK clients included) so its connection is released;
+3. closes command-owned resources (streams, sockets, temp files) exactly once;
+4. reports that the run is **incomplete** and exits with code **130**.
+
+Further interruptions while it is stopping are acknowledged and ignored; cleanup never runs twice. If a step cannot stop within 5 seconds the process exits anyway with code 130, and the report says so.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Failure |
+| `130` | Cancelled (any interruption source). Never `0`. |
+
+**Partial results.** Work that finished before the interruption is preserved but is never presented as a finished report:
+
+- `--json` prints a single envelope instead of the usual result: `{ "ok": false, "status": "cancelled", "complete": false, "reason": "...", "code": 130, "partial": { ... } }`. `partial` holds what was collected (for example `operations` and `pagesCompleted`; for `ledgers`, the raw ledgers fetched; for `health`/`compare-endpoints`, only endpoints that finished *before* the interruption, never aborted ones reported as "offline"). Aggregate statistics are never computed from an incomplete range.
+- Text mode prints no report, only a `[CANCELLED] ... INCOMPLETE` notice on stderr with the counts collected.
+- `--output <file>` is not written for an interrupted run.
+
+**Limitations**
+
+- Parsing a single XDR envelope (`decode`) is synchronous and atomic. An interruption is honoured as soon as it finishes, between rendering steps.
+- A DNS lookup already in progress finishes (or hits the grace limit) before the process exits.
+- `tx-test`: a submission interrupted in flight may still have reached the network.
+- On Windows, one process cannot deliver `SIGINT`/`SIGTERM` to another gracefully (Node terminates it abruptly). Press `Ctrl+C` in the console, or send `{ "type": "stellar-inspector:cancel" }` over the IPC channel of a child process started with `stdio: [..., "ipc"]`.
+
+Programmatic use: `src/utils/cancellation.ts` exports `getCancellation()` (`signal`, `cancel()`, `trackResource()`, `runCleanup()`), `throwIfCancelled()`, `checkpoint()`, `mapCancellable()` and `CancellationError`. The timeout layer relays the signal into every request automatically.
+
 ## Plugins
 
 Extend the CLI with custom read-only diagnostic commands. Plugins are loaded only when you explicitly install them:

@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { getCancellation } from './cancellation';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -182,6 +183,9 @@ class Logger {
   }
 
   error(msg: string): void {
+    // After an interruption, errors from aborted work are noise; the CLI prints
+    // one explicit cancellation notice instead.
+    if (getCancellation().isCancelled) return;
     if (this.shouldLog('error')) {
       const formatted = chalk.red(`[ERROR] ${msg}`);
       process.stderr.write(formatted + '\n');

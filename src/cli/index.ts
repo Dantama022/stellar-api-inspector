@@ -220,6 +220,27 @@ const program = new Command();
 program
   .name('stellar-api-inspector')
   .description('🔍 CLI inspection and health-checking tool for Stellar & Soroban endpoints')
+  // Global options must precede the subcommand; the same flags after a
+  // subcommand are command-level overrides.
+  .enablePositionalOptions()
+  .option(
+    '--connect-timeout <duration>',
+    'Max time to establish a connection / receive response headers (default 10s; e.g. 5000, 5s)',
+  )
+  .option(
+    '--response-timeout <duration>',
+    'Max time for a single request until its body is read (default 30s)',
+  )
+  .option(
+    '--overall-timeout <duration>',
+    'Max time for the whole command, across all requests and pages (default 120s)',
+  )
+  .option(
+    '--concurrency <n>',
+    'Max simultaneous requests for both Horizon and Soroban RPC (default: Horizon 6, Soroban 4)',
+  )
+  .option('--horizon-concurrency <n>', 'Max simultaneous Horizon requests (default 6)')
+  .option('--soroban-concurrency <n>', 'Max simultaneous Soroban RPC requests (default 4)')
   .version(INSPECTOR_VERSION);
 
 // ---------------------------------------------------------------------------
@@ -231,6 +252,8 @@ program
  * In JSON mode all spinner output must stay off stdout so the JSON stream
  * remains clean and parseable by tools like jq.
  */
+const activeSpinners = new Set<{ stop(): unknown }>();
+
 function makeSpinner(text: string, jsonMode: boolean) {
   if (jsonMode) {
     // Return a no-op spinner so callers don't need to guard every call site.
@@ -240,7 +263,18 @@ function makeSpinner(text: string, jsonMode: boolean) {
       start: () => noopSpinner,
     };
   }
-  return ora(text);
+  const spinner = ora(text);
+  activeSpinners.add(spinner);
+  // After an interruption the spinner must not print a misleading success/failure line.
+  for (const method of ['succeed', 'fail', 'warn', 'info'] as const) {
+    const original = spinner[method].bind(spinner);
+    spinner[method] = ((msg?: string) => {
+      activeSpinners.delete(spinner);
+      if (getCancellation().isCancelled) return spinner.stop();
+      return original(msg);
+    }) as typeof spinner.succeed;
+  }
+  return spinner;
 }
 
 const noopSpinner = {
@@ -276,6 +310,8 @@ function writeResult(
   options: { json?: boolean; output?: string },
   prettyText: string,
 ): void {
+  // Policy: nothing produced after cancellation is written as a finished report.
+  if (getCancellation().isCancelled) return;
   if (options.json) {
     const jsonStr = JSON.stringify({ ok: true, data }, null, 2);
     if (options.output) {
@@ -1774,7 +1810,10 @@ program
   .description('Compare configuration, compatibility, and health across multiple Stellar endpoints')
   .option('-j, --json', 'Output raw JSON (machine-readable, suppresses colors and spinners)')
   .option('-o, --output <path>', 'Save output to file')
-  .option('-t, --timeout <ms>', 'Request timeout in milliseconds', '10000')
+  .option(
+    '-t, --timeout <duration>',
+    'Per-request connect+response timeout (default 10s unless global timeouts are set; e.g. 5000, 5s)',
+  )
   .action(
     async (urls: string[], options: { json?: boolean; output?: string; timeout?: string }) => {
       if (options.json) logger.setJsonMode(true);
@@ -1786,9 +1825,14 @@ program
         process.exit(1);
       }
 
-      const timeout = Number.parseInt(options.timeout ?? '10000', 10);
-      if (!Number.isFinite(timeout) || timeout <= 0) {
-        const message = '--timeout must be a positive integer (milliseconds)';
+      let timeout: number | undefined;
+      try {
+        timeout =
+          options.timeout === undefined
+            ? undefined
+            : parseTimeoutValue(options.timeout, '--timeout');
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
         if (options.json) outputJsonError(message);
         logger.error(message);
         process.exit(1);
@@ -1820,7 +1864,7 @@ program
       // Build human-readable text
       let text = `\n${chalk.bold.green('=== Multi-Endpoint Compatibility Comparison ===')}\n`;
       text += `${chalk.gray(`Checked at: ${result.checkedAt}`)}\n`;
-      text += `${chalk.gray(`Timeout: ${timeout}ms`)}\n\n`;
+      text += `${chalk.gray(`Timeout: ${timeout ?? (isTimeoutExplicit('responseMs') ? getDefaultTimeoutPolicy().responseMs : 10_000)}ms`)}\n\n`;
 
       // Comparison table
       const headerRow = [
@@ -2068,7 +2112,12 @@ program
     text += formatTable(headerRows);
 
     text += `\n${chalk.bold.cyan(`--- Operations (${decoded.operations.length}) ---`)}\n`;
+    // Rendering a very large envelope can take a while: yield so Ctrl+C is honoured.
+    getCancellation().noteLimitation(
+      'parsing a single XDR envelope is atomic and cannot be interrupted midway',
+    );
     for (const op of decoded.operations) {
+      if (op.index % 256 === 0) await checkpoint();
       text += `\n${chalk.yellow(`#${op.index + 1} ${op.type}`)}\n`;
       const opRows = [['Property', 'Value']];
       for (const [key, value] of Object.entries(op.details)) {
@@ -2080,6 +2129,7 @@ program
     text += `\n${chalk.bold.cyan(`--- Signatures (${decoded.signatures.length}) ---`)}\n`;
     const sigRows = [['#', 'Hint', 'Signature (base64)']];
     for (const sig of decoded.signatures) {
+      if (sig.index % 256 === 0) await checkpoint();
       sigRows.push([
         String(sig.index + 1),
         sig.hint,
@@ -4810,7 +4860,11 @@ if (process.argv.length <= 2) {
 }
 
 main().catch((err: unknown) => {
+  if (getCancellation().isCancelled) {
+    reportCancellation();
+    process.exit(ExitCode.CANCELLED);
+  }
   const message = err instanceof Error ? err.message : String(err);
   logger.error(message);
-  process.exit(1);
+  process.exit(ExitCode.FAILURE);
 });

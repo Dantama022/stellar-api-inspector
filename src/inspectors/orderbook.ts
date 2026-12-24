@@ -1,6 +1,7 @@
 import { Horizon, Asset } from '@stellar/stellar-sdk';
 import { ParsedAsset, formatAssetLabel } from '../utils/assets';
 import { logger } from '../utils/logger';
+import { isTimeoutError } from '../utils/timeout';
 
 function normalizeHorizonUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -93,6 +94,7 @@ export async function fetchOrderBook(
       latencyMs,
     };
   } catch (err: unknown) {
+    if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Order book fetch failed: ${message}`);
     return null;

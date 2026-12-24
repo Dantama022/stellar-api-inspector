@@ -9,6 +9,7 @@
 
 import { Horizon } from '@stellar/stellar-sdk';
 import { logger } from '../utils/logger';
+import { isTimeoutError } from '../utils/timeout';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -164,6 +165,7 @@ export async function inspectAccountFlags(
       subentryCount: acc.subentry_count,
     };
   } catch (err: unknown) {
+    if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     logger.debug('Account flags inspection failed for ' + accountId + ': ' + message);
     return null;
