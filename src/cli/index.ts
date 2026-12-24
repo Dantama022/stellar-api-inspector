@@ -209,6 +209,7 @@ import { registerTransactionLifecycleCommands } from './commands/transaction-lif
 import { registerAssetVerificationProfileCommands } from './commands/asset-verification-profiles';
 import { registerTransactionScenarioCommands } from './commands/transaction-scenarios';
 import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
+import { registerIssue360Commands } from './commands/issue-360';
 
 dotenv.config();
 
@@ -4571,6 +4572,7 @@ registerAssetVerificationProfileCommands(program);
 registerTransactionScenarioCommands(program);
 registerLedgerOperationTypeDistributionCommands(program);
 registerNetworkDiagnosticsCommands(program);
+registerIssue360Commands(program);
 registerDevdaveAssignedCommands(program);
 registerFrancisAssignedCommands(program);
 registerOgunAssignedCommands(program);
