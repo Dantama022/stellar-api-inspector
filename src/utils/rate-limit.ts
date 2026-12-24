@@ -126,3 +126,157 @@ export function formatRemainingQuota(info: RateLimitInfo): string {
   }
   return String(info.remaining);
 }
+
+/**
+ * Minimal shape of a rate-limit-aware response used by the deduplication and
+ * failover layers.  Only the headers are inspected; the body is untouched.
+ */
+export interface RateLimitHeaderCarrier {
+  headers?: Record<string, string | string[] | undefined> | null;
+}
+
+/** Header names (lower-cased) that carry Horizon quota information. */
+const RATE_LIMIT_HEADER_NAMES = {
+  limit: 'x-ratelimit-limit',
+  remaining: 'x-ratelimit-remaining',
+  reset: 'x-ratelimit-reset',
+} as const;
+
+function readHeaderValue(
+  headers: Record<string, string | string[] | undefined> | null | undefined,
+  name: string,
+): string | null {
+  if (!headers) return null;
+  const direct = headers[name];
+  if (direct !== undefined) {
+    return Array.isArray(direct) ? (direct[0] ?? null) : direct;
+  }
+  // Case-insensitive fallback for plain object header bags.
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === name) {
+      const value = headers[key];
+      return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
+    }
+  }
+  return null;
+}
+
+/**
+ * Extract rate-limit information from a response-like object.
+ *
+ * Returns null when the object carries no rate-limit headers at all, so
+ * callers can cheaply skip quota bookkeeping for non-Horizon responses.
+ */
+export function extractRateLimitInfo(
+  response: RateLimitHeaderCarrier | null | undefined,
+): RateLimitInfo | null {
+  const headers = response?.headers;
+  if (!headers) return null;
+  const limitRaw = readHeaderValue(headers, RATE_LIMIT_HEADER_NAMES.limit);
+  const remainingRaw = readHeaderValue(headers, RATE_LIMIT_HEADER_NAMES.remaining);
+  const resetRaw = readHeaderValue(headers, RATE_LIMIT_HEADER_NAMES.reset);
+  if (limitRaw === null && remainingRaw === null && resetRaw === null) return null;
+  return parseRateLimitHeaders(limitRaw, remainingRaw, resetRaw);
+}
+
+/**
+ * Tracks rate-limit observations for deduplicated and failover requests.
+ *
+ * A shared in-flight request performs exactly one network call, so it must
+ * consume exactly one unit of quota.  Callers that join an existing pending
+ * request are therefore recorded as "shared" and never charged again.
+ * Failover retries are charged per attempt because each attempt is a real
+ * network call against a (possibly different) endpoint.
+ */
+export interface RateLimitAccountingSnapshot {
+  /** Network calls that were actually issued (dedup misses + failover retries). */
+  networkCalls: number;
+  /** Callers that reused an existing in-flight request (no extra quota). */
+  sharedCallers: number;
+  /** Failover retries issued after a qualifying failure. */
+  failoverRetries: number;
+  /** Most recent rate-limit observation, if any. */
+  lastInfo: RateLimitInfo | null;
+  /** True when the most recent observation reported a low remaining quota. */
+  lowQuotaObserved: boolean;
+}
+
+export class RateLimitAccounting {
+  private networkCalls = 0;
+  private sharedCallers = 0;
+  private failoverRetries = 0;
+  private lastInfo: RateLimitInfo | null = null;
+  private lowQuotaObserved = false;
+
+  /** Record a real network call (dedup miss or failover attempt). */
+  recordNetworkCall(): void {
+    this.networkCalls += 1;
+  }
+
+  /** Record a caller that joined an existing in-flight request. */
+  recordSharedCaller(): void {
+    this.sharedCallers += 1;
+  }
+
+  /** Record a failover retry against a fallback endpoint. */
+  recordFailoverRetry(): void {
+    this.failoverRetries += 1;
+    this.networkCalls += 1;
+  }
+
+  /**
+   * Record rate-limit headers observed on a response.  Shared callers should
+   * not call this again for the same underlying response.
+   */
+  recordResponse(response: RateLimitHeaderCarrier | null | undefined): RateLimitInfo | null {
+    const info = extractRateLimitInfo(response);
+    if (!info) return null;
+    this.lastInfo = info;
+    if (info.isLow) this.lowQuotaObserved = true;
+    return info;
+  }
+
+  snapshot(): RateLimitAccountingSnapshot {
+    return {
+      networkCalls: this.networkCalls,
+      sharedCallers: this.sharedCallers,
+      failoverRetries: this.failoverRetries,
+      lastInfo: this.lastInfo,
+      lowQuotaObserved: this.lowQuotaObserved,
+    };
+  }
+
+  reset(): void {
+    this.networkCalls = 0;
+    this.sharedCallers = 0;
+    this.failoverRetries = 0;
+    this.lastInfo = null;
+    this.lowQuotaObserved = false;
+  }
+}
+
+/**
+ * Decide whether a failover retry is permitted given the last observed
+ * rate-limit state.  Retries are suppressed when the quota is exhausted
+ * (remaining === 0) so failover does not amplify rate limiting; low-but-nonzero
+ * quota still allows a single retry attempt.
+ */
+export function canRetryUnderRateLimit(info: RateLimitInfo | null): boolean {
+  if (!info) return true;
+  if (info.remaining === null) return true;
+  return info.remaining > 0;
+}
+
+/**
+ * Compute a delay (in milliseconds) to wait before a failover retry when the
+ * quota is low.  Returns 0 when no delay is required.  The value is capped so
+ * failover never blocks longer than the caller's overall deadline budget.
+ */
+export function computeFailoverRetryDelayMs(
+  info: RateLimitInfo | null,
+  maxDelayMs = 1000,
+): number {
+  if (!info || !info.isLow) return 0;
+  const resetMs = info.resetSeconds !== null ? info.resetSeconds * 1000 : maxDelayMs;
+  return Math.max(0, Math.min(maxDelayMs, resetMs));
+}
