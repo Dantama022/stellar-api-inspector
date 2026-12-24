@@ -13,9 +13,14 @@ A command-line inspection and health-checking tool for Stellar Horizon and Sorob
 - **🔎 Soroban Transaction Inspection**: Inspect execution status, contract events, diagnostic events, resource usage, and fee breakdown for any submitted Soroban transaction.
 - **🧬 Soroban Contract Inspection**: Retrieve contract instance metadata, WASM code hash, ledger footprint, storage counts, and TTL expiration warnings.
 - **📜 Transaction Operation Analysis**: Fetch any Stellar transaction from Horizon and decode each operation into human-readable descriptions, with asset movement summaries and JSON output.
+- **🧾 Sponsorship Audit**: Inspect an account's sponsorship counters and sponsored trustline/signer metadata.
 - **🛡️ Account Auditor**: Detailed structural audits of accounts: analyze thresholds, verify signer weights (multi-sig checks), inspect asset balances, and detect trustline authorization/limit risks.
+- **💧 Liquidity Pool Inspection**: Inspect pool reserves, shares, fee configuration, derived ratios, and optional recent activity.
 - **📈 Market Trade History**: Retrieve recent trades for any Stellar asset pair, display per-trade details, and compute summary statistics (volume, average/high/low price).
+- **📊 Account Offers & Claimable Balances**: Inspect open account offers, grouped trading pairs, and claimable balance predicates.
 - **📜 Operations History**: Fetch Horizon operations, filter by account/type/limit, and normalize common operation details.
+- **📤 Account Activity Export**: Export paginated transaction and operation history to JSON or CSV with date, asset, status, operation-type, and counterparty filters.
+- **⏱️ Transaction Inclusion Delay**: Compare user-supplied submission times with Horizon inclusion and ledger close timestamps without treating `created_at` as submission time.
 - **🧭 Interactive Mode**: Launch a guided menu when the CLI is run without arguments.
 - **⏱️ Rate Limit Tracker**: Read and analyze HTTP headers (`X-Ratelimit-Limit`, `X-Ratelimit-Remaining`, `X-Ratelimit-Reset`) to help avoid rate limits in production.
 - **📋 Health Dashboard**: Benchmark latency, check synchronization, and compare performance across multiple endpoints concurrently.
@@ -216,6 +221,50 @@ npm run dev -- horizon https://horizon-testnet.stellar.org --json
 
 Endpoints served over plain `http://` report `httpsEnabled: false` with a warning recommending HTTPS. If the TLS handshake cannot be completed (timeout, connection refused, missing certificate), the command still succeeds and surfaces the failure under `tls.error` with a corresponding warning — Horizon endpoint inspection is never blocked by TLS issues.
 
+### Account Activity Export
+
+Export all available account transactions and their operations as nested JSON or one-operation-per-row CSV:
+
+```bash
+npm run dev -- account-activity-export G... --format json --since 2026-01-01T00:00:00Z
+npm run dev -- account-activity-export G... --format csv --operation payment --asset USDC:GISSUER --output activity.csv
+```
+
+`--since` and `--until` are inclusive ISO-8601 timestamps. Filters can be combined; supported transaction statuses are `success` and `failed`. Without `--max-transactions`, pagination continues until Horizon reports the end of the account history. A specified maximum, malformed records, or failed operation pages are reported in the JSON completeness summary; incomplete exports exit with status `1` rather than appearing complete. CSV output has a fixed header and repeats transaction context for each operation. A transaction with no matching operations is omitted when operation, asset, or counterparty filters are active.
+
+### Transaction Inclusion Delay
+
+Analyze one or more transaction hashes and optionally provide submission timestamps captured by a client:
+
+```bash
+npm run dev -- tx-inclusion-delay HASH1 HASH2 \
+  --submission HASH1=2026-01-01T12:00:00Z \
+  --confirmed-submission HASH2=2026-01-01T12:00:05Z \
+  --threshold-ms 30000 --json
+```
+
+Horizon transaction `created_at` and ledger `closed_at` are treated as inclusion/ledger timestamps, never as submission times. Submission-to-inclusion latency is calculated only for supplied ISO-8601 timestamps with an explicit timezone; user estimates and timestamps asserted as confirmed are aggregated separately. Missing or inconsistent timestamps and Horizon errors are listed as limitations, and the report marks its sample incomplete when measurements are unavailable.
+
+### Sponsorship Audit
+Inspect sponsorship counters and sponsorship metadata visible from an account payload:
+
+```bash
+npm run dev -- sponsorship G...
+npm run dev -- sponsorship G... --json
+```
+
+The report distinguishes reserves sponsored by the account from reserves sponsored for the account and summarizes sponsored trustlines and signers where Horizon exposes that metadata.
+
+### Liquidity Pool Inspection
+Inspect a liquidity pool's current state:
+
+```bash
+npm run dev -- liquidity-pool <64-character-pool-id>
+npm run dev -- liquidity-pool <64-character-pool-id> --activity --limit 25 --json
+```
+
+The report shows pool type, fee basis points, total shares, reserves, reserve shares, reserve ratio, and an approximate spot price. With `--activity`, recent pool trades, operations, and transactions are counted separately.
+
 ### Soroban RPC Inspection
 Verify a Soroban RPC node's health, network configuration, protocol version, and ledger synchronization status:
 
@@ -263,6 +312,27 @@ npm run dev -- soroban https://soroban-testnet.stellar.org --verbose
   }
 }
 ```
+
+### Soroban RPC Version Information
+
+Retrieve a node's implementation and software build metadata through the read-only `getVersionInfo` RPC method:
+
+```bash
+npm run dev -- soroban-version https://soroban-testnet.stellar.org
+```
+
+The report normalizes implementation, server version, build, commit/revision, protocol version, and supported RPC version information when provided. Missing fields are shown as unavailable; the command does not infer metadata from the endpoint URL. It also includes the endpoint URL, request latency, and retrieval timestamp. The original JSON-RPC response is retained in JSON output as `rawResponse`.
+
+Compare two nodes with `--compare`:
+
+```bash
+npm run dev -- soroban-version https://rpc-a.example.com --compare https://rpc-b.example.com
+npm run dev -- soroban-version https://rpc-a.example.com --compare https://rpc-b.example.com --json
+```
+
+The comparison lists differences in implementation, server/build versions, revision, protocol version, and supported RPC versions. It reports whether the available software metadata matches; protocol or build differences are descriptive only and are not compatibility guarantees.
+
+Responses are classified as `available`, `partially-available`, `unsupported` (the method is not implemented), `unreachable`, or `malformed`. Unsupported and partial responses still produce a diagnostic report; unreachable and malformed responses return a non-zero exit code. The command sends only `getVersionInfo` requests and performs no state-changing operations.
 
 ### Soroban RPC Capabilities Inspection
 
@@ -418,6 +488,29 @@ Account audits include a trustline health section for non-native assets:
 npm run dev -- account G... --horizon https://horizon-testnet.stellar.org --json
 ```
 
+### Account Offers and Claimable Balances
+
+Inspect open offers for an account and claimable balance predicate details:
+
+```bash
+npm run dev -- account-offers G... --limit 25
+npm run dev -- claimable-balance <64-char-balance-id> --json
+```
+
+`account-offers` groups active offers by selling/buying pair and keeps the raw Horizon offer records in JSON output. `claimable-balance` reports the asset, amount, sponsor, last modified ledger, and claimant predicate descriptions.
+
+### Account Merge Safety Audit
+Run a read-only preflight on the source and destination accounts before preparing a merge:
+
+```bash
+npm run dev -- account-merge-audit G_SOURCE G_DESTINATION
+npm run dev -- account-merge-audit G_SOURCE G_DESTINATION --history-depth 50 --json
+```
+
+The report retrieves both accounts and checks source XLM balance and liabilities, trustlines, offers, signers, data entries, subentry counts, and sponsorship counters. It classifies the result as `ready`, `requires-cleanup`, `destination-unavailable`, or `insufficient-information`; every non-ready result includes findings and suggested actions. JSON includes normalized counts and findings plus the raw Horizon account payload and raw offer records used by the checks.
+
+This is a snapshot-based preflight, not a guarantee that a merge will execute: account state can change after inspection, Horizon history may be incomplete, and sponsorship counters do not enumerate every current ledger relationship. `--history-depth` optionally includes up to 200 recent source operations as supporting evidence, but historical operations do not establish current state. The command only performs GET requests; it never builds, signs, or submits a transaction.
+
 ### Soroban Contract Inspection
 
 Inspect contract ledger entries exposed by Soroban RPC:
@@ -506,6 +599,39 @@ npm run dev -- contract C... --rpc https://soroban-testnet.stellar.org --json
 
 If the RPC node cannot be reached, malformed contract IDs are rejected up-front with a clear error, and unknown contracts return a graceful `instance.found = false` result with an explanatory warning rather than an exception.
 
+### Soroban Contract Environment Metadata
+
+Inspect the `contractenvmetav0` custom section in a local WASM artifact without network access:
+
+```bash
+npm run dev -- contract-env-meta --wasm ./contract.wasm
+```
+
+Deployed WASM can be selected by its 32-byte hex hash or by contract ID. A contract ID is resolved through its contract-instance ledger entry, then the referenced contract-code entry is read:
+
+```bash
+npm run dev -- contract-env-meta --wasm-hash 0123...abcd --rpc https://soroban-testnet.stellar.org
+npm run dev -- contract-env-meta --contract-id C... --rpc https://soroban-testnet.stellar.org
+```
+
+Compare two artifacts by selecting one primary source and one `--compare-*` source. Supported pairs include local/local, local/deployed, and deployed/deployed:
+
+```bash
+npm run dev -- contract-env-meta --wasm ./old.wasm --compare-wasm ./new.wasm
+npm run dev -- contract-env-meta --wasm ./local.wasm --compare-contract-id C... --rpc https://soroban-testnet.stellar.org
+npm run dev -- contract-env-meta --contract-id C... --compare-contract-id C... --rpc https://soroban-testnet.stellar.org
+```
+
+The normalized report includes the environment interface version, observed protocol value, metadata entries, artifact hash, and a deterministic SHA-256 metadata fingerprint. JSON output also preserves the complete custom-section XDR as base64 and hex. Metadata states distinguish decoded, partially unsupported, absent, malformed, and unavailable artifacts. Unsupported XDR remains available in the raw representation.
+
+Comparisons list added, removed, and changed normalized entries and indicate whether fingerprints match. Version differences are observations only: the command reports compatibility as **not assessed** unless an explicit compatibility rule is added. Deployed inspection uses read-only `getLedgerEntries` RPC calls; local inspection makes no network requests. Missing ledger entries and RPC failures are reported as unavailable artifacts.
+
+```bash
+npm run dev -- contract-env-meta --wasm ./contract.wasm --json
+```
+
+JSON results are returned in the standard `{ "ok": true, "data": ... }` envelope. Each artifact includes `normalized`, `rawMetadata`, `fingerprint`, `status`, and any diagnostic; comparisons are included under `comparison`.
+
 ### Operations History
 
 Fetch and normalize recent Horizon operations:
@@ -529,6 +655,19 @@ Supported normalized operation families include payments, create account, accoun
 ```bash
 npm run dev -- operations --account G... --limit 10 --json
 ```
+
+### Route, Effects, and Account Data Inspection
+
+Inspect path payment routes, account data entries, transaction effects, and operation effects from Horizon:
+
+```bash
+npm run dev -- path-routes --mode strict-send --source-asset XLM --source-amount 10 --destination-account G...
+npm run dev -- account-data G... --prefix app:
+npm run dev -- tx-effects <64-char-transaction-hash> --limit 25
+npm run dev -- operation-effects <operation-id> --json
+```
+
+`path-routes` supports both `strict-send` and `strict-receive` route discovery. Issued assets use `CODE:G...` notation, while native assets can be passed as `XLM` or `native`. The effects commands include normalized counts by effect type, account, and asset while preserving raw Horizon records in JSON output.
 
 ### Order Book Inspection
 Query DEX order book depth, spread, and volume for a trading pair:
@@ -661,6 +800,62 @@ npm run dev -- decode <xdrBase64> --network testnet --json
 ```
 
 Supports multi-operation transactions, memo fields, time bounds, and signature inspection.
+
+### Fee-Bump Transaction Analysis
+Analyze a regular transaction or fee-bump `TransactionEnvelope` entirely offline. A fee-bump transaction wraps an inner transaction while a separate fee source pays the outer fee. This command displays both fee ceilings, computes the effective maximum fee rate as the outer fee divided by the inner operation count plus the fee-bump operation, and keeps outer and inner signatures distinct. Signer identities are reported only when decorated signature hints match known source/signer accounts. Transaction hashes are shown when an explicit network passphrase is supplied.
+
+```bash
+npm run dev -- fee-bump <xdrBase64>
+npm run dev -- fee-bump <xdrBase64> --network testnet
+npm run dev -- fee-bump <xdrBase64> --network 'Public Global Stellar Network ; September 2015' --json
+```
+
+The report preserves the exact supplied XDR in JSON output and includes normalized outer and inner transaction structures, transaction preconditions, concise operation summaries, fee relationships, and signature counts. It never requests private keys, signs or modifies a transaction, or submits it to a network.
+
+### Envelope Signature Inventory
+Inventory the decorated signatures carried by a `TransactionEnvelope` entirely offline (ISSUE-340). For each collection the command reports the signature count, each signature's index, and its encoded length (raw signature bytes and base64 length). Fee-bump envelopes report the outer fee-bump signatures separately from the inner transaction signatures. Empty collections are reported explicitly, and unusually large collections (more than 10 signatures) are flagged for review without being treated as invalid.
+
+```bash
+npm run dev -- envelope-signatures <xdrBase64>
+npm run dev -- envelope-signatures <xdrBase64> --json
+```
+
+Diagnostic boundaries: this is a structural inventory only. It does not cryptographically verify signature bytes, match signature hints to accounts, evaluate signer weights or thresholds, or inspect authorization preimages. A non-zero signature count does not establish that a transaction is authorized or ready for submission. Malformed, truncated, or non-base64 input fails with an error (a JSON error envelope under `--json`).
+
+### Signature Hint Inspection
+Extract the decorated signature hints carried by a `TransactionEnvelope` entirely offline (ISSUE-338). For each signature the command reports its index, the exact 4 hint bytes as hex, and its raw signature length. Fee-bump envelopes list outer fee-bump signatures and inner transaction signatures in separate collections. Duplicate hints within a collection are reported.
+
+Pass one or more `-s, --signer <G...>` public keys to compare hints. A signer's expected hint is derived with the Stellar SDK (the last four bytes of its Ed25519 public key). Each signature is classified as `matched` (exactly one supplied signer shares its hint), `ambiguous` (several supplied signers share it), or `unmatched`. Supplied signers that share a hint with each other are listed explicitly.
+
+```bash
+npm run dev -- signature-hints <xdrBase64>
+npm run dev -- signature-hints <xdrBase64> --signer <G...> --signer <G...>
+npm run dev -- signature-hints <xdrBase64> --signer <G...> --json
+```
+
+Security boundaries: a signature hint is a short, non-unique identifier. It is not cryptographic signature verification. Signature bytes are never verified against any key, and a `matched` status does not prove that a signature is valid or that the signer authorized the transaction. Ambiguous matches are reported without resolving them to a single signer. Signer weights and thresholds are not evaluated, and authorization preimages are not inspected. Invalid signer keys (including secret seeds, which are never echoed) and malformed, truncated, or non-base64 XDR fail with an actionable error (a JSON error envelope under `--json`).
+
+### Account Public Key Fingerprints
+Validate one or more Stellar account identifiers and generate a deterministic identity fingerprint for each (ISSUE-337). Identifiers are decoded with the Stellar SDK's `StrKey` utilities. The fingerprint is the SHA-256 digest (`sha256`, lowercase hex) of the raw 32-byte Ed25519 public key. The command works fully offline and never contacts a network.
+
+```bash
+npm run dev -- public-key-fingerprint <G...>
+npm run dev -- public-key-fingerprint <G...> <G...> --json
+```
+
+Batch input is reported per entry, so valid and invalid identifiers can be mixed. Identifiers that decode to identical key bytes are listed as duplicate groups, and each group states whether it is an `identical_encoding` (exact encoded-string match) or an `equivalent_encoding` (the strings differ, for example by lowercase letters or surrounding whitespace, but decode to the same key). Input is trimmed and lowercase is normalized to canonical uppercase before validation. Checksums are still enforced. Each JSON entry includes the original identifier, the normalized `G...` form, the raw public key as hex, and the fingerprint. The JSON envelope includes `fingerprintAlgorithm`. The command exits with code 1 when any entry is invalid, and reports every entry either way.
+
+Compatibility and boundaries: only `G...` Ed25519 account IDs are accepted. Muxed (`M...`) addresses are rejected rather than reduced to their underlying key, because the muxed ID makes them a distinct identifier. Contract (`C...`) and other non-account StrKey versions are rejected with a version diagnostic. Secret seeds (`S...`) are rejected before any decoding; they are shown only as `S[REDACTED]` and are never printed to stdout, logs, or JSON. A fingerprint identifies a key, not an account's existence, balance, signers, or authorization. Fingerprints are not stable across a change of hash algorithm, so compare only fingerprints produced with the same `fingerprintAlgorithm`.
+
+### Legacy Inflation Destination Inspection
+Inspect the account-level `inflation_destination` field (ISSUE-339) from Horizon or from a historical account response fixture. The field is read from `inflation_destination`, `inflation_dest`, `inflationDestination`, or `inflationDest`, and accepts a single account object, a Horizon `_embedded.records` page containing one record, or a one-element array. The destination is validated as a Stellar Ed25519 account ID using the SDK's `StrKey` utilities; malformed values receive length, prefix, or checksum diagnostics, and secret seeds are redacted in output.
+
+```bash
+npm run dev -- inflation-destination <accountId>
+npm run dev -- inflation-destination --file ./fixtures/historical-account.json --json
+```
+
+Every result is labelled as a legacy, inactive mechanism. Inflation was deactivated in protocol version 12, so a configured destination does not enable inflation rewards. A missing field is reported as `absent` and is not an error, since modern Horizon responses usually omit it. Validation checks format and checksum only; it does not confirm that the destination account exists.
 
 ### Ledger Header Inspection
 Retrieve and summarize information about a specific Stellar ledger using Horizon (`GET /ledgers/{sequence}`):
@@ -846,6 +1041,41 @@ npm run dev -- ledgers 57000000 57000010 --json
 ```
 
 **Example JSON output:**
+
+### Protocol Upgrade Timeline
+
+Report protocol-version changes recorded in ledger headers across a bounded range, from Horizon or from exported ledger header data:
+
+```bash
+npm run dev -- protocol-upgrade-timeline 57000000 57000100 -h https://horizon.stellar.org
+npm run dev -- protocol-upgrade-timeline 100 400 --input exported-headers.json --json
+```
+
+Transitions are reported as `confirmed` only when the transition ledger can be established; gaps produce `unresolved` transitions without a fabricated ledger. See [docs/protocol-upgrade-timeline.md](docs/protocol-upgrade-timeline.md) for input formats, output and limitations.
+
+### Signed-Payload Signer Inspection
+
+Decode and validate Ed25519 signed-payload signers (`P...`), either directly or from an account response JSON:
+
+```bash
+npm run dev -- signed-payload-signer PAYLOAD_SIGNER_STRKEY
+npm run dev -- signed-payload-signer account-response.json --json
+```
+
+The public key and payload are shown separately, with the original bytes kept as hex and base64. Weights and thresholds are not evaluated. See [docs/signed-payload-signer-inspection.md](docs/signed-payload-signer-inspection.md) for structure, finding codes and limitations.
+
+### Home Domain DNS Resolution
+
+Inspect DNS resolution (A, AAAA, CNAME) of a Stellar home domain, either supplied directly or read from an account's `home_domain` via Horizon:
+
+```bash
+npm run dev -- home-domain-dns example.com
+npm run dev -- home-domain-dns --account GABC...XYZ --horizon https://horizon.stellar.org
+npm run dev -- home-domain-dns example.com --resolver 1.1.1.1 --timeout 3000 --json
+```
+
+Results are DNS observations only. Successful resolution does not prove domain ownership or that `stellar.toml` is available or valid. See [docs/home-domain-dns.md](docs/home-domain-dns.md) for resolver behavior, timeouts, JSON output and limitations.
+
 ### Soroban Transaction Inspection
 
 Inspect execution details of a Soroban transaction after submission — including execution status, ledger, return value, resource consumption, fee breakdown, contract events, and diagnostic events:
@@ -1044,6 +1274,37 @@ npm run dev -- soroban-tx <transactionHash> --json --output tx-report.json
 npm run dev -- compare-endpoints https://horizon.stellar.org https://horizon-testnet.stellar.org --json --output comparison.json
 ```
 
+### Transaction Result Analysis
+
+Inspect the protocol-level outcome of a transaction retrieved from Horizon:
+
+```bash
+npm run dev -- result <transactionHash>
+npm run dev -- result <transactionHash> --horizon https://horizon.stellar.org
+npm run dev -- result <transactionHash> --json
+npm run dev -- result <transactionHash> --verbose
+```
+
+The report distinguishes successful transactions, transaction-level failures, and operation-level failures. It includes the ledger sequence, result code and explanation, whether operations were applied, fee charged, operation count, and any operation result codes. Failed transactions are atomic: when a transaction or operation fails, its operations are not applied, though the transaction fee may still be charged.
+
+Common result codes include:
+
+| Code | Meaning |
+|---|---|
+| `tx_bad_seq` | The transaction sequence number is invalid or out of date. |
+| `tx_bad_auth` | The transaction is missing required signatures. |
+| `tx_insufficient_balance` | The source account cannot cover the transaction fee. |
+| `tx_insufficient_fee` | The transaction fee is below the network minimum. |
+| `tx_too_early` / `tx_too_late` | The transaction fell outside its time bounds. |
+| `tx_failed` | An operation failed; operation-specific results follow when available. |
+| `PAYMENT_UNDERFUNDED` | A payment source does not have enough balance. |
+
+Unknown result codes remain in the report with a generic description rather than causing analysis to fail. The extensible result registry is exported from `src/services/transaction-result-analyzer.ts`. JSON output retains the raw XDR as `resultXdr`; `--verbose` adds decoded result details:
+
+```bash
+npm run dev -- result <transactionHash> --json --verbose
+```
+
 ### Transaction Operation Analysis
 
 Analyze a Stellar transaction with human-readable operation descriptions, asset movement summaries, and structured JSON output:
@@ -1173,6 +1434,296 @@ npm run dev -- analyze-tx <hash> --json --output analysis.json
   }
 }
 ```
+
+### Stellar Core Prometheus Metrics Inspection
+
+Inspect locally exported Prometheus metrics snapshots from Stellar Core without connecting to a running node:
+
+```bash
+npm run dev -- core-metrics ./fixtures/metrics-1.prom
+npm run dev -- core-metrics ./fixtures/metrics-1.prom --json
+npm run dev -- core-metrics ./fixtures/metrics-1.prom --output metrics-report.json
+```
+
+**Supported input formats:** Prometheus text exposition format (`# HELP`, `# TYPE`, and sample lines). Counters, gauges, histograms (`_bucket`, `_sum`, `_count`), and summaries (quantiles, `_sum`, `_count`) are parsed according to their declared type. Metric names, labels, and timestamps are preserved where present.
+
+**Comparison and thresholds:**
+
+```bash
+# Compare two snapshots
+npm run dev -- core-metrics ./fixtures/metrics-1.prom --compare ./fixtures/metrics-2.prom
+
+# Flag metric values above a threshold (repeatable)
+npm run dev -- core-metrics ./fixtures/metrics-1.prom \
+  --threshold 'stellar_core_ledger_close_time_seconds>5' \
+  --threshold 'stellar_core_peer_count<3'
+```
+
+- Counter changes are calculated only when both observations are comparable; counter resets are reported as resets, not as ordinary decreases.
+- Missing, newly appearing, and changed series are listed separately.
+- Missing metrics are **not** treated as failures — availability varies by Stellar Core version and deployment configuration.
+- Threshold warnings are heuristic and clearly labeled as such, distinct from observed values and calculated changes.
+
+**JSON output structure:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "source": "./fixtures/metrics-1.prom",
+    "summary": {
+      "metricCount": 12,
+      "seriesCount": 34,
+      "byType": { "counter": 5, "gauge": 4, "histogram": 2, "summary": 1 }
+    },
+    "metrics": [
+      {
+        "name": "stellar_core_ledger_close_time_seconds",
+        "type": "gauge",
+        "help": "Ledger close time in seconds",
+        "series": [
+          { "labels": { "ledger": "50000000" }, "value": 5.1, "timestamp": null }
+        ]
+      }
+    ],
+    "comparison": {
+      "changed": [],
+      "missing": [],
+      "new": [],
+      "counterResets": []
+    },
+    "warnings": [],
+    "diagnostics": []
+  }
+}
+```
+
+**Limitations:** Timestamps are only available when present in the export. Counter changes require comparable observations; resets and gaps are reported explicitly. Malformed samples, duplicate series, and unsupported representations are reported as diagnostics rather than aborting the inspection.
+
+### Stellar Core Metrics Export Validation
+
+Validate the structural consistency of a local Prometheus metrics export:
+
+```bash
+npm run dev -- core-metrics-validate ./fixtures/metrics-1.prom
+npm run dev -- core-metrics-validate ./fixtures/metrics-1.prom --json
+npm run dev -- core-metrics-validate ./fixtures/metrics-1.prom --output validation.json
+```
+
+The validator reuses the metrics parser and checks:
+
+- metric name and exposition syntax
+- consistency between `# TYPE` declarations and sample types
+- duplicate metric declarations and conflicting type definitions
+- label formatting and duplicate label names
+- duplicate time series within the same export
+- histogram bucket ordering and cumulative bucket consistency
+- summary quantile representations
+- invalid numeric samples (including non-finite values where prohibited)
+
+Findings carry a severity (`error`, `warning`, `info`) and a source location (line/column) where available. Missing optional metadata (such as `# HELP`) is reported as informational, not as a format violation. Validation is read-only and never modifies the supplied files.
+
+**JSON output structure:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "source": "./fixtures/metrics-1.prom",
+    "valid": false,
+    "counts": { "error": 1, "warning": 2, "info": 1 },
+    "findings": [
+      {
+        "severity": "error",
+        "code": "duplicate-series",
+        "message": "Duplicate time series for stellar_core_peer_count{type=\"inbound\"}",
+        "location": { "line": 42, "column": 1 }
+      }
+    ]
+  }
+}
+```
+
+### Stellar Core SCP Consensus State Inspection
+
+Inspect locally supplied Stellar Core SCP status or diagnostic output:
+
+```bash
+npm run dev -- scp-state ./fixtures/scp-status.json
+npm run dev -- scp-state ./fixtures/scp-status.json --compare ./fixtures/scp-status-2.json
+npm run dev -- scp-state ./fixtures/scp-status.json --json
+```
+
+**Supported input formats:** documented SCP status/diagnostic representations supplied as local files. The command extracts ledger slot identifiers, nomination and ballot phase information, and commit/prepared/externalized state where exposed by the input, and summarizes consensus state per ledger slot.
+
+- Inconsistent or malformed slot references are reported with source references.
+- Potentially stalled states are reported only when timestamps or repeated observations support the finding.
+- Missing or unavailable consensus fields are reported as unavailable, not as confirmed failures.
+- The report clearly distinguishes **local observations**, **inferred conditions**, and **conclusions that require additional network data**. A single local snapshot never establishes network-wide consensus health.
+
+**JSON output structure:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "source": "./fixtures/scp-status.json",
+    "slots": [
+      {
+        "slot": 50000000,
+        "nomination": { "phase": "nominating", "values": [] },
+        "ballot": { "counter": 2, "value": "..." },
+        "state": "externalized",
+        "observedAt": "2024-01-15T12:00:00.000Z"
+      }
+    ],
+    "comparison": { "changes": [] },
+    "observations": [],
+    "inferences": [],
+    "requiresNetworkData": [],
+    "diagnostics": []
+  }
+}
+```
+
+### Stellar Core Administrative Endpoint Security Audit
+
+Audit administrative endpoint exposure from local Stellar Core configuration:
+
+```bash
+npm run dev -- core-endpoint-audit ./fixtures/stellar-core.cfg
+npm run dev -- core-endpoint-audit ./fixtures/stellar-core.cfg --listening ./fixtures/listening.json
+npm run dev -- core-endpoint-audit ./fixtures/stellar-core.cfg --json
+```
+
+The audit reuses the existing Stellar Core configuration parsing utilities and identifies documented HTTP administrative and operational interfaces, their configured binding addresses and ports, and available access-control settings.
+
+- Binding addresses are classified as loopback, private, wildcard, or public.
+- Administrative interfaces bound to potentially public addresses are flagged with severity levels and remediation guidance.
+- Unexpected or conflicting port assignments are reported where configuration information is sufficient.
+- Missing or weak access-control settings are flagged only where the endpoint's documented security model supports them.
+- Missing information is reported as **inconclusive**, not as a confirmed vulnerability.
+- The report distinguishes **configured exposure** from **independently verified network reachability**. A publicly bound endpoint is not assumed to be reachable through the surrounding network.
+- Optional `--listening` comparison uses an explicitly supplied listening-interface diagnostic; the audit performs no administrative requests and never modifies configuration.
+- Sensitive configuration values (such as secrets and keys) are redacted from all output formats.
+
+**JSON output structure:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "source": "./fixtures/stellar-core.cfg",
+    "endpoints": [
+      {
+        "name": "HTTP_PORT",
+        "address": "0.0.0.0",
+        "port": 11626,
+        "classification": "wildcard",
+        "accessControl": "none",
+        "severity": "high",
+        "findings": ["Administrative interface bound to a wildcard address"],
+        "remediation": ["Bind to 127.0.0.1 or restrict access with a firewall"]
+      }
+    ],
+    "listeningComparison": null,
+    "inconclusive": [],
+    "notes": ["Configured exposure is not verified external reachability."]
+  }
+}
+```
+
+### Ledger Operation Type Distribution Report
+
+Analyze the distribution of operation types across locally supplied Stellar Core ledger transaction artifacts (base64 XDR `TransactionEnvelope` files) without network access:
+
+```bash
+npm run dev -- ledger-op-distribution ./fixtures/ledger-50000000.xdr
+npm run dev -- ledger-op-distribution ./fixtures/ledger-50000000.xdr --json
+npm run dev -- ledger-op-distribution ./fixtures/ledger-50000000.xdr --output op-distribution.json
+```
+
+Multiple ledger artifacts can be supplied for comparison, and results can be filtered by operation type or ledger sequence:
+
+```bash
+# Compare operation distributions across several ledgers
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr ./fixtures/ledger-2.xdr
+
+# Filter by operation type and/or ledger sequence
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr --type payment --type change_trust
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr ./fixtures/ledger-2.xdr --ledger 50000000
+
+# Include transaction hash references for selected operation records
+npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr --include-tx-hashes --json
+```
+
+**Supported XDR envelope versions:** `ENVELOPE_TYPE_TX` (`tx`), `ENVELOPE_TYPE_TX_V0` (`txV0`), and `ENVELOPE_TYPE_TX_FEE_BUMP` (`txFeeBump`, whose inner transaction is decoded as a v1 `tx`). Operation types are classified using the existing Stellar XDR definitions; no operation type is inferred from heuristics.
+
+**Counting rules:**
+
+- **Operation count** — every operation occurrence is counted, including repeated operations of the same type within a single transaction. A transaction with three `payment` operations contributes `3` to the `payment` operation count.
+- **Transaction count** — the number of *distinct* transactions containing at least one operation of that type. The same transaction with three `payment` operations contributes `1` to the `payment` transaction count. Operation counts and transaction counts are always reported separately and never conflated.
+- **Percentage share** — each operation type's share is `operationCount / totalOperations * 100`, rounded to two decimal places. Shares are computed over the total number of decoded operations in the analyzed population (after filtering, when filters are applied), so shares always sum to approximately 100%.
+- **Operation source accounts** — an operation's own source account (when present) is distinct from the transaction's source account and does not affect counting.
+
+**Grouping and comparison semantics:**
+
+- Results are grouped by ledger sequence. Each ledger group reports its own operation counts, transaction counts, and percentage shares.
+- When multiple ledger artifacts are supplied, a comparison section aggregates all ledgers using the same counting rules, so cross-ledger totals are the sum of per-ledger operation counts and distinct transaction counts (transaction hashes are unique per ledger).
+- Ledger artifacts that cannot be decoded are reported as diagnostics and excluded from aggregates rather than silently dropped.
+
+**Filtering behavior:**
+
+- `--type <operationType>` (repeatable) restricts the report to the selected operation types. Percentages are recalculated over the filtered operation population.
+- `--ledger <sequence>` (repeatable) restricts the report to the selected ledger sequences.
+- Filters may be combined; filtered-out operations are not counted in totals or percentages.
+
+**Mixed-operation transactions:** transactions containing more than one distinct operation type are identified and counted in a dedicated section, so multi-operation transactions can be distinguished from single-type transactions.
+
+**Unsupported and undecodable operations:** operation types not recognized by the current decoder, and malformed or incomplete XDR, are reported explicitly with actionable diagnostics (including the source file and transaction index where available). Unsupported operations are never assigned a fabricated classification and are excluded from type-specific counts while still being reported.
+
+**Optional transaction hash references:** with `--include-tx-hashes`, selected operation records include the transaction hash reference. Hashes are omitted by default.
+
+**Deterministic output:** operation types are sorted by operation count (descending) then by type name, and ledger groups are sorted by ledger sequence, so human-readable and JSON output are stable across runs for identical input.
+
+**JSON output structure:**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "sources": ["./fixtures/ledger-1.xdr"],
+    "totals": {
+      "ledgerCount": 1,
+      "transactionCount": 4,
+      "operationCount": 9
+    },
+    "operationTypes": [
+      {
+        "type": "payment",
+        "operationCount": 5,
+        "transactionCount": 3,
+        "percentage": 55.56
+      }
+    ],
+    "ledgers": [
+      {
+        "sequence": 50000000,
+        "transactionCount": 4,
+        "operationCount": 9,
+        "operationTypes": []
+      }
+    ],
+    "mixedOperationTransactions": [
+      { "transactionIndex": 1, "operationTypes": ["payment", "change_trust"] }
+    ],
+    "unsupported": [],
+    "diagnostics": []
+  }
+}
+```
+
+This report focuses on operation type distribution only; it does not analyze operation results, operation ordering, or asset flows.
 
 ### Options
 - `-j, --json`: Return raw JSON instead of formatted CLI tables (great for shell pipelines).

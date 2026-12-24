@@ -6,7 +6,18 @@ import {
 } from '../utils/timeout';
 import { validateHorizonUrl, normalizeHorizonUrl } from '../utils/urls';
 import { logger } from '../utils/logger';
-import { getCancellation } from '../utils/cancellation';
+import {
+  EndpointGroup,
+  EndpointSelectionStrategy,
+  FailoverEndpoint,
+  isNetworkCompatible,
+  selectEndpointCandidates,
+} from './failover-policy';
+import {
+  HeaderComparisonResult,
+  compareEndpointHeaders,
+  extractResponseHeaders,
+} from './header-diagnostics';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -49,11 +60,46 @@ export interface EndpointComparisonResult {
   differences: ComparisonDifferences;
   /** ISO-8601 timestamp of when the comparison was run */
   checkedAt: string;
+  /** Endpoint attribution for each inspected endpoint, when available */
+  attribution?: EndpointAttribution[];
+  /** Allowlisted header comparison data, when header inspection was requested */
+  headerComparison?: HeaderComparisonResult;
+  /** Per-endpoint allowlisted header summaries, when header inspection was requested */
+  headers?: EndpointHeaderSummary[];
 }
 
 export interface EndpointComparisonOptions {
   /** Request timeout in milliseconds (default: 10000) */
   timeout?: number;
+  /**
+   * Optional failover-aware endpoint groups. When provided, endpoints are
+   * inspected in group order using the configured selection strategy, and
+   * candidates whose network identity does not match the group's expected
+   * network are rejected rather than silently accepted.
+   */
+  groups?: EndpointGroup[];
+  /** Selection strategy used when inspecting grouped endpoints (default: primary-first) */
+  strategy?: EndpointSelectionStrategy;
+  /** When true, capture allowlisted response headers for each endpoint */
+  includeHeaders?: boolean;
+}
+
+/** Allowlisted header comparison data captured for a single endpoint. */
+export interface EndpointHeaderSummary {
+  /** The endpoint URL the headers were captured from */
+  url: string;
+  /** Allowlisted response headers (normalized names, redacted values) */
+  headers: Record<string, string | string[] | null>;
+}
+
+/** Attribution info describing which endpoint supplied a result. */
+export interface EndpointAttribution {
+  /** The endpoint URL that supplied the response */
+  url: string;
+  /** The network profile the endpoint was validated against, if any */
+  networkProfile?: string;
+  /** Zero-based attempt index within the failover sequence */
+  attempt: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,11 +150,14 @@ interface HorizonSuccess {
   protocolVersion: number | undefined;
   latestLedger: number | undefined;
   healthStatus: string;
+  /** Allowlisted response headers, captured only when requested */
+  headers?: Record<string, string | string[] | null>;
 }
 
 async function tryHorizon(
   url: string,
-  timeoutMs: number | undefined,
+  timeoutMs: number,
+  captureHeaders = false,
 ): Promise<HorizonSuccess | OfflineAttempt> {
   const validation = validateHorizonUrl(url);
   if (!validation.valid) {
@@ -145,6 +194,7 @@ async function tryHorizon(
       protocolVersion: data.protocol_version,
       latestLedger: data.history_latest_ledger,
       healthStatus: `HTTP ${response.status}`,
+      headers: captureHeaders ? extractResponseHeaders(response) : undefined,
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
@@ -184,6 +234,8 @@ interface SorobanSuccess {
   protocolVersion: number | undefined;
   latestLedger: number | undefined;
   healthStatus: string;
+  /** Allowlisted response headers, captured only when requested */
+  headers?: Record<string, string | string[] | null>;
 }
 
 /**
@@ -225,9 +277,78 @@ async function sorobanRpcCall<T>(
 
 async function trySoroban(
   url: string,
-  timeoutMs: number | undefined,
+  timeoutMs: number,
+  captureHeaders = false,
 ): Promise<SorobanSuccess | OfflineAttempt> {
   try {
+    // Capture headers from the health call when requested.
+    let capturedHeaders: Record<string, string | string[] | null> | undefined;
+    if (captureHeaders) {
+      const [response, elapsed] = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'Stellar-API-Inspector/1.0',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getHealth', params: {} }),
+        },
+        timeoutMs,
+      );
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}`);
+      }
+      const json = (await response.json()) as JsonRpcResponse<SorobanHealthResult>;
+      if (json.error) {
+        throw new Error(`JSON-RPC error ${json.error.code}: ${json.error.message}`);
+      }
+      if (json.result === undefined) {
+        throw new Error(`JSON-RPC response for "getHealth" contained no result`);
+      }
+      capturedHeaders = extractResponseHeaders(response);
+      // Reuse the elapsed time for the health latency.
+      const healthLatencyMs = elapsed;
+
+      // Optional: getNetwork
+      let networkPassphrase: string | undefined;
+      let protocolVersion: number | undefined;
+      try {
+        const [networkRes] = await sorobanRpcCall<SorobanNetworkResult>(
+          url,
+          'getNetwork',
+          timeoutMs,
+        );
+        networkPassphrase = networkRes?.networkPassphrase ?? networkRes?.passphrase;
+        protocolVersion = networkRes?.protocolVersion;
+      } catch {
+        // Non-fatal
+      }
+
+      // Optional: getLatestLedger
+      let latestLedger: number | undefined;
+      try {
+        const [ledgerRes] = await sorobanRpcCall<SorobanLedgerResult>(
+          url,
+          'getLatestLedger',
+          timeoutMs,
+        );
+        latestLedger = ledgerRes?.sequence;
+      } catch {
+        // Non-fatal
+      }
+
+      return {
+        type: 'soroban-rpc',
+        latencyMs: healthLatencyMs,
+        networkPassphrase,
+        protocolVersion,
+        latestLedger,
+        healthStatus: 'healthy',
+        headers: capturedHeaders,
+      };
+    }
+
     const [, healthLatencyMs] = await sorobanRpcCall<SorobanHealthResult>(
       url,
       'getHealth',
@@ -286,39 +407,51 @@ async function trySoroban(
  *    classify as "soroban-rpc".
  * 3. If both fail, classify as "unknown" and include the error message.
  */
+interface InspectResult {
+  entry: EndpointComparisonEntry;
+  headers?: Record<string, string | string[] | null>;
+}
+
 async function detectAndInspect(
   url: string,
-  timeoutMs: number | undefined,
-): Promise<EndpointComparisonEntry> {
+  timeoutMs: number,
+  captureHeaders = false,
+): Promise<InspectResult> {
   // ── 1. Try Horizon ──────────────────────────────────────────────────────
-  const horizonResult = await tryHorizon(url, timeoutMs);
+  const horizonResult = await tryHorizon(url, timeoutMs, captureHeaders);
 
   if ('type' in horizonResult && horizonResult.type === 'horizon') {
     return {
-      url: horizonResult.normalizedUrl,
-      type: 'horizon',
-      status: 'online',
-      latencyMs: horizonResult.latencyMs,
-      networkPassphrase: horizonResult.networkPassphrase,
-      protocolVersion: horizonResult.protocolVersion,
-      latestLedger: horizonResult.latestLedger,
-      healthStatus: horizonResult.healthStatus,
+      entry: {
+        url: horizonResult.normalizedUrl,
+        type: 'horizon',
+        status: 'online',
+        latencyMs: horizonResult.latencyMs,
+        networkPassphrase: horizonResult.networkPassphrase,
+        protocolVersion: horizonResult.protocolVersion,
+        latestLedger: horizonResult.latestLedger,
+        healthStatus: horizonResult.healthStatus,
+      },
+      headers: horizonResult.headers,
     };
   }
 
   // ── 2. Try Soroban RPC ──────────────────────────────────────────────────
-  const sorobanResult = await trySoroban(url, timeoutMs);
+  const sorobanResult = await trySoroban(url, timeoutMs, captureHeaders);
 
   if ('type' in sorobanResult && sorobanResult.type === 'soroban-rpc') {
     return {
-      url,
-      type: 'soroban-rpc',
-      status: 'online',
-      latencyMs: sorobanResult.latencyMs,
-      networkPassphrase: sorobanResult.networkPassphrase,
-      protocolVersion: sorobanResult.protocolVersion,
-      latestLedger: sorobanResult.latestLedger,
-      healthStatus: sorobanResult.healthStatus,
+      entry: {
+        url,
+        type: 'soroban-rpc',
+        status: 'online',
+        latencyMs: sorobanResult.latencyMs,
+        networkPassphrase: sorobanResult.networkPassphrase,
+        protocolVersion: sorobanResult.protocolVersion,
+        latestLedger: sorobanResult.latestLedger,
+        healthStatus: sorobanResult.healthStatus,
+      },
+      headers: sorobanResult.headers,
     };
   }
 
@@ -329,11 +462,13 @@ async function detectAndInspect(
   const error = offlineResult.error || (sorobanResult as OfflineAttempt).error || 'Unknown error';
 
   return {
-    url,
-    type: 'unknown',
-    status: 'offline',
-    latencyMs: offlineResult.latencyMs || (sorobanResult as OfflineAttempt).latencyMs || 0,
-    error,
+    entry: {
+      url,
+      type: 'unknown',
+      status: 'offline',
+      latencyMs: offlineResult.latencyMs || (sorobanResult as OfflineAttempt).latencyMs || 0,
+      error,
+    },
   };
 }
 
@@ -378,13 +513,8 @@ export async function compareEndpoints(
   urls: string[],
   options: EndpointComparisonOptions = {},
 ): Promise<EndpointComparisonResult> {
-  // Historical per-request default of 10s applies unless the user configured
-  // timeouts globally (env / --connect-timeout / --response-timeout).
-  const timeoutMs = options.timeout;
-  const legacyDefault: Partial<TimeoutPolicy> = {
-    ...(isTimeoutExplicit('connectMs') ? {} : { connectMs: 10_000 }),
-    ...(isTimeoutExplicit('responseMs') ? {} : { responseMs: 10_000 }),
-  };
+  const timeoutMs = options.timeout ?? 10000;
+  const captureHeaders = options.includeHeaders === true;
   const deduplicated = [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
 
   if (deduplicated.length === 0) {
@@ -395,23 +525,75 @@ export async function compareEndpoints(
     };
   }
 
-  // Only endpoints that finished before cancellation are real findings: the
-  // inspector reports aborted requests as 'offline'.
-  const cancel = getCancellation();
-  const settled: EndpointComparisonEntry[] = [];
-  const endpointResults = await Promise.all(
-    deduplicated.map(async (url) => {
-      cancel.throwIfCancelled({ endpoints: settled });
-      const result = await withOperationDeadline(
-        'compare-endpoints',
-        () => detectAndInspect(url, timeoutMs),
-        timeoutMs === undefined ? legacyDefault : {},
-      );
-      if (!cancel.isCancelled) settled.push(result);
-      return result;
-    }),
+  // Build an ordered list of (url, networkProfile) pairs. When failover groups
+  // are provided, use the failover policy module to order candidates according
+  // to the configured selection strategy; otherwise preserve the original
+  // single-endpoint / flat-list behavior.
+  const orderedTargets: Array<{ url: string; networkProfile?: string }> = [];
+  if (options.groups && options.groups.length > 0) {
+    const strategy = options.strategy ?? 'primary-first';
+    for (const group of options.groups) {
+      const candidates: FailoverEndpoint[] = group.endpoints.map((ep) => ({
+        url: ep.url,
+        network: ep.network ?? group.network,
+        capabilities: ep.capabilities,
+        requiresAuth: ep.requiresAuth,
+      }));
+      const selected = selectEndpointCandidates(candidates, strategy);
+      for (const candidate of selected) {
+        orderedTargets.push({ url: candidate.url, networkProfile: candidate.network });
+      }
+    }
+  } else {
+    for (const url of deduplicated) {
+      orderedTargets.push({ url });
+    }
+  }
+
+  const inspectResults = await Promise.all(
+    orderedTargets.map((target) => detectAndInspect(target.url, timeoutMs, captureHeaders)),
   );
   cancel.throwIfCancelled({ endpoints: settled });
+
+  // Validate network identity against the expected profile when groups were
+  // provided. Endpoints whose reported network does not match the profile are
+  // marked offline so they are never silently accepted as valid.
+  const endpointResults: EndpointComparisonEntry[] = [];
+  const attribution: EndpointAttribution[] = [];
+  const headerSummaries: EndpointHeaderSummary[] = [];
+
+  inspectResults.forEach((result, index) => {
+    const target = orderedTargets[index];
+    let entry = result.entry;
+
+    if (target.networkProfile && entry.status === 'online') {
+      const compatible = isNetworkCompatible(
+        { network: target.networkProfile },
+        { network: entry.networkPassphrase },
+      );
+      if (!compatible) {
+        entry = {
+          ...entry,
+          status: 'offline',
+          error: `Network identity mismatch: expected "${target.networkProfile}", got "${entry.networkPassphrase ?? 'unknown'}"`,
+        };
+      }
+    }
+
+    endpointResults.push(entry);
+    attribution.push({
+      url: entry.url,
+      networkProfile: target.networkProfile,
+      attempt: index,
+    });
+
+    if (captureHeaders) {
+      headerSummaries.push({
+        url: entry.url,
+        headers: result.headers ?? {},
+      });
+    }
+  });
 
   const differences = detectDifferences(endpointResults);
 
@@ -422,9 +604,19 @@ export async function compareEndpoints(
       `protocol mismatch: ${differences.protocolMismatch}`,
   );
 
-  return {
+  const response: EndpointComparisonResult = {
     endpoints: endpointResults,
     differences,
     checkedAt: new Date().toISOString(),
+    attribution,
   };
+
+  if (captureHeaders) {
+    response.headers = headerSummaries;
+    response.headerComparison = compareEndpointHeaders(
+      headerSummaries.map((summary) => ({ url: summary.url, headers: summary.headers })),
+    );
+  }
+
+  return response;
 }
