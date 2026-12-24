@@ -1,4 +1,5 @@
 import { normalizeHorizonUrl } from '../utils/urls';
+import { collectingPartial, throwIfCancelled } from '../utils/cancellation';
 import { timedFetch, withOperationDeadline } from '../utils/timeout';
 
 export interface LedgerRecord {
@@ -50,6 +51,20 @@ export function analyzeLedgerRange(options: LedgerAnalysisOptions): Promise<Ledg
 }
 
 async function analyzeLedgerPages(options: LedgerAnalysisOptions): Promise<LedgerAnalysisResult> {
+  const records: LedgerRecord[] = [];
+  return collectingPartial(
+    () => ({
+      ledgers: records.slice(),
+      requested: { startSequence: options.startSequence, endSequence: options.endSequence },
+    }),
+    () => analyzeLedgerPagesInto(options, records),
+  );
+}
+
+async function analyzeLedgerPagesInto(
+  options: LedgerAnalysisOptions,
+  records: LedgerRecord[],
+): Promise<LedgerAnalysisResult> {
   const { startSequence, endSequence } = options;
   const maxRange = options.maxRange ?? 200;
   const normalizedUrl = normalizeHorizonUrl(options.horizonUrl);
@@ -62,11 +77,14 @@ async function analyzeLedgerPages(options: LedgerAnalysisOptions): Promise<Ledge
     );
   }
 
-  const records: LedgerRecord[] = [];
   let cursor = String(startSequence - 1);
   let hasMore = true;
 
+  // Raw ledgers fetched so far are the partial result; aggregate statistics are
+  // never computed from an incomplete range.
   while (hasMore) {
+    // Never schedule another page once cancellation has been requested.
+    throwIfCancelled();
     const params = new URLSearchParams({
       order: 'asc',
       limit: '200',

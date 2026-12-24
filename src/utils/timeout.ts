@@ -20,6 +20,8 @@ import { AsyncLocalStorage } from 'async_hooks';
 import http from 'http';
 import https from 'https';
 import { Horizon, rpc } from '@stellar/stellar-sdk';
+import { CancellationError, getCancellation } from './cancellation';
+import { getConcurrencyManager, type PoolName, type Release } from './concurrency';
 
 export type TimeoutKind = 'connect' | 'response' | 'overall';
 
@@ -309,6 +311,10 @@ export async function withOperationDeadline<T>(
   const timer = setTimeout(() => scope.controller.abort(overallError(scope)), remaining);
   const onParentAbort = () => scope.controller.abort(parent?.controller.signal.reason);
   parent?.controller.signal.addEventListener('abort', onParentAbort, { once: true });
+  const cancel = getCancellation();
+  const onCancel = () => scope.controller.abort(cancel.signal.reason);
+  if (cancel.isCancelled) onCancel();
+  else cancel.signal.addEventListener('abort', onCancel, { once: true });
 
   try {
     return await storage.run(scope, () =>
@@ -317,6 +323,7 @@ export async function withOperationDeadline<T>(
   } finally {
     clearTimeout(timer);
     parent?.controller.signal.removeEventListener('abort', onParentAbort);
+    cancel.signal.removeEventListener('abort', onCancel);
     // Cancel anything still in flight when the operation ends.
     if (!scope.controller.signal.aborted) scope.controller.abort(new Error('operation finished'));
   }
@@ -328,11 +335,83 @@ export function remainingOperationMs(): number | undefined {
   return scope ? Math.max(0, scope.deadlineAt - Date.now()) : undefined;
 }
 
+/**
+ * After a user interruption the aborted work gets a brief moment to reject on
+ * its own, because it knows which partial results it had collected; the
+ * operation then fails with that richer CancellationError instead of the bare one.
+ */
+const CANCEL_UNWIND_GRACE_MS = 100;
+
 function abortPromise<T>(signal: AbortSignal): Promise<T> {
   return new Promise<T>((_, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    const fail = () => {
+      if (signal.reason instanceof CancellationError) {
+        setTimeout(() => reject(signal.reason), CANCEL_UNWIND_GRACE_MS).unref?.();
+      } else {
+        reject(signal.reason);
+      }
+    };
+    if (signal.aborted) return fail();
+    signal.addEventListener('abort', fail, { once: true });
   });
+}
+
+// ---------------------------------------------------------------------------
+// Concurrency slots
+// ---------------------------------------------------------------------------
+
+/**
+ * Wait for a request slot in `pool`. Time spent queued counts against the
+ * operation's overall deadline (connect/response timers start only once the
+ * request actually begins) and the wait is abandoned on cancellation. An
+ * abandoned request is removed from the queue and never sent.
+ */
+async function acquireSlot(pool: PoolName, url: string, operation?: string): Promise<Release> {
+  const scope = storage.getStore();
+  const cancel = getCancellation();
+  const op = operation ?? scope?.operation ?? 'request';
+  const queuedAt = Date.now();
+  const controller = new AbortController();
+  const cleanups: Array<() => void> = [];
+
+  const overall = (): TimeoutError =>
+    rememberTimeout(
+      new TimeoutError({
+        kind: 'overall',
+        limitMs: (scope?.policy ?? defaultPolicy).overallMs,
+        elapsedMs: Date.now() - (scope?.startedAt ?? queuedAt),
+        operation: `${op} (queued for a ${pool} request slot)`,
+        endpoint: describeEndpoint(url),
+      }),
+    );
+
+  const relay = (src: AbortSignal | undefined, reason: () => unknown) => {
+    if (!src) return;
+    const onAbort = () => controller.abort(reason());
+    if (src.aborted) onAbort();
+    else {
+      src.addEventListener('abort', onAbort, { once: true });
+      cleanups.push(() => src.removeEventListener('abort', onAbort));
+    }
+  };
+  relay(cancel.signal, () => cancel.signal.reason);
+  if (scope) {
+    relay(scope.controller.signal, () => {
+      const reason = scope.controller.signal.reason as unknown;
+      return reason instanceof TimeoutError ? overall() : reason;
+    });
+    if (scope.deadlineAt <= Date.now()) controller.abort(overall());
+  } else {
+    const t = setTimeout(() => controller.abort(overall()), defaultPolicy.overallMs);
+    t.unref?.();
+    cleanups.push(() => clearTimeout(t));
+  }
+
+  try {
+    return await getConcurrencyManager().pool(pool).acquire(controller.signal);
+  } finally {
+    cleanups.forEach((fn) => fn());
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -355,6 +434,7 @@ function createRequestGuard(
   operation?: string,
   external?: AbortSignal,
   override?: Partial<TimeoutPolicy>,
+  release?: Release,
 ): RequestGuard {
   const scope = storage.getStore();
   const policy = resolveTimeoutPolicy(scope?.policy ?? defaultPolicy, override);
@@ -363,6 +443,10 @@ function createRequestGuard(
   const startedAt = Date.now();
   const controller = new AbortController();
   const timers: NodeJS.Timeout[] = [];
+  // The concurrency slot is held for exactly this request: it is freed when the
+  // request finishes OR is aborted (timeout / cancellation), so a caller that
+  // never reads a response body cannot hold a slot past the response deadline.
+  if (release) controller.signal.addEventListener('abort', release, { once: true });
 
   const fail = (kind: TimeoutKind, limitMs: number) =>
     controller.abort(
@@ -423,14 +507,24 @@ function createRequestGuard(
   };
   relay(scope?.controller.signal);
   relay(external);
+  // Interruption (Ctrl+C etc.) aborts in-flight requests, and a request
+  // started after cancellation never reaches the network.
+  relay(getCancellation().signal);
 
   return {
     signal: controller.signal,
     policy,
     headersReceived: () => clearTimeout(connectTimer),
-    done: () => timers.forEach(clearTimeout),
+    done: () => {
+      timers.forEach(clearTimeout);
+      release?.();
+    },
     classify: (err) => {
       const reason = controller.signal.reason as unknown;
+      if (reason instanceof CancellationError) return reason;
+      // SDK clients re-wrap transport errors and drop the class; once the user
+      // has cancelled, any failure is the cancellation.
+      if (getCancellation().isCancelled) return getCancellation().reason ?? err;
       if (reason instanceof TimeoutError) return rememberTimeout(reason);
       const found = findTimeoutError(err);
       if (found?.operation === 'connect') {
@@ -450,20 +544,6 @@ function createRequestGuard(
   };
 }
 
-let nativeFetch: typeof fetch | undefined;
-
-/**
- * Route every `fetch` call in the process through {@link timedFetch}, so
- * request sites that don't call it explicitly still honour the policy.
- * Idempotent. Intended for the CLI entry point only.
- */
-export function installFetchTimeouts(): void {
-  if (nativeFetch || typeof globalThis.fetch !== 'function') return;
-  nativeFetch = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
-    timedFetch(input, init)) as typeof fetch;
-}
-
 const BODY_METHODS = ['json', 'text', 'arrayBuffer', 'blob', 'formData'] as const;
 
 /**
@@ -471,33 +551,42 @@ const BODY_METHODS = ['json', 'text', 'arrayBuffer', 'blob', 'formData'] as cons
  * deadlines are enforced until headers arrive; response and overall deadlines
  * keep running until the body has been read through json()/text()/etc.
  * Timeouts reject with {@link TimeoutError}; the underlying request is aborted.
+ * The request first waits for a slot in `options.pool` (default Horizon) so
+ * simultaneous requests respect the configured concurrency limit.
  */
 export async function timedFetch(
-  input: string | URL | Request,
+  url: string,
   init: RequestInit = {},
-  options: { operation?: string; policy?: Partial<TimeoutPolicy> } = {},
+  options: { operation?: string; policy?: Partial<TimeoutPolicy>; pool?: PoolName } = {},
 ): Promise<Response> {
-  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-  const guard = createRequestGuard(
-    url,
-    options.operation,
-    init.signal ?? undefined,
-    options.policy,
-  );
+  const release = await acquireSlot(options.pool ?? 'horizon', url, options.operation);
+  let guard: RequestGuard;
+  try {
+    guard = createRequestGuard(
+      url,
+      options.operation,
+      init.signal ?? undefined,
+      options.policy,
+      release,
+    );
+  } catch (err) {
+    release();
+    throw err;
+  }
   const aborted = abortPromise<never>(guard.signal);
   aborted.catch(() => undefined); // avoid unhandled rejection when fetch wins
 
   let response: Response;
   try {
-    response = await Promise.race([
-      (nativeFetch ?? fetch)(input, { ...init, signal: guard.signal }),
-      aborted,
-    ]);
+    response = await Promise.race([fetch(url, { ...init, signal: guard.signal }), aborted]);
   } catch (err) {
     guard.done();
     throw guard.classify(err);
   }
   guard.headersReceived();
+  // Callers routinely reject error statuses without reading the body; don't
+  // hold a concurrency slot for a response nobody is waiting on.
+  if (!response.ok) release();
 
   // Keep the response/overall timers alive until the body is consumed.
   const target = response as unknown as Record<string, unknown>;
@@ -584,19 +673,28 @@ let sdkInstalled = false;
  */
 export function installSdkTimeouts(): void {
   if (sdkInstalled) return;
-  const clients = [
-    (Horizon as unknown as { AxiosClient?: AxiosLike }).AxiosClient,
-    (rpc as unknown as { AxiosClient?: AxiosLike }).AxiosClient,
-  ].filter((c): c is AxiosLike => Boolean(c?.interceptors));
+  const clients = (
+    [
+      ['horizon', (Horizon as unknown as { AxiosClient?: AxiosLike }).AxiosClient],
+      ['soroban', (rpc as unknown as { AxiosClient?: AxiosLike }).AxiosClient],
+    ] as Array<[PoolName, AxiosLike | undefined]>
+  ).filter((c): c is [PoolName, AxiosLike] => Boolean(c[1]?.interceptors));
   if (clients.length === 0) return;
   sdkInstalled = true;
 
-  for (const client of clients) {
-    client.interceptors.request.use(((cfg: Record<string, unknown>) => {
+  for (const [pool, client] of clients) {
+    client.interceptors.request.use((async (cfg: Record<string, unknown>) => {
       const base = typeof cfg.baseURL === 'string' ? cfg.baseURL : '';
       const url = typeof cfg.url === 'string' ? cfg.url : '';
       const full = /^https?:/i.test(url) ? url : `${base}${url}`;
-      const guard = createRequestGuard(full);
+      const release = await acquireSlot(pool, full);
+      let guard: RequestGuard;
+      try {
+        guard = createRequestGuard(full, undefined, undefined, undefined, release);
+      } catch (err) {
+        release();
+        throw err;
+      }
       cfg[GUARD_KEY] = guard;
       cfg.signal = guard.signal;
       const protocol = /^https:/i.test(full) ? 'https' : 'http';
@@ -620,7 +718,13 @@ export function installSdkTimeouts(): void {
           | RequestGuard
           | undefined;
         guard?.done();
-        const mapped = guard ? guard.classify(err) : (findTimeoutError(err) ?? err);
+        // No guard: the request never started (e.g. cancelled while queued).
+        const cancel = getCancellation();
+        const mapped = guard
+          ? guard.classify(err)
+          : cancel.isCancelled
+            ? (cancel.reason ?? err)
+            : (findTimeoutError(err) ?? err);
         return Promise.reject(mapped);
       },
     );

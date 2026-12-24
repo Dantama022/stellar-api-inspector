@@ -565,6 +565,7 @@ export async function compareEndpoints(
       ),
     ),
   );
+  cancel.throwIfCancelled({ endpoints: settled });
 
   // Validate network identity against the expected profile when groups were
   // provided. Endpoints whose reported network does not match the profile are

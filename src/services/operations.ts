@@ -5,6 +5,7 @@ import {
   normalizeOperation,
   normalizeOperationType,
 } from '../utils/operation-parser';
+import { collectingPartial, throwIfCancelled } from '../utils/cancellation';
 import { timedFetch, withOperationDeadline } from '../utils/timeout';
 
 export interface OperationsQuery {
@@ -43,13 +44,27 @@ export function fetchOperations(query: OperationsQuery): Promise<OperationsResul
 }
 
 async function fetchOperationsPages(query: OperationsQuery): Promise<OperationsResult> {
+  const operations: NormalizedOperation[] = [];
+  let pages = 0;
+  return collectingPartial(
+    () => ({ operations: operations.slice(), pagesCompleted: pages }),
+    () => fetchOperationsPagesInto(query, operations, (n) => (pages = n)),
+  );
+}
+
+async function fetchOperationsPagesInto(
+  query: OperationsQuery,
+  operations: NormalizedOperation[],
+  setPages: (n: number) => void,
+): Promise<OperationsResult> {
   const limit = clampLimit(query.limit);
   const normalizedType = query.type ? normalizeOperationType(query.type) : undefined;
-  const operations: NormalizedOperation[] = [];
   let nextUrl: string | undefined = buildOperationsUrl(query, limit);
   let pages = 0;
 
   while (nextUrl && operations.length < limit && pages < MAX_PAGES) {
+    // Never schedule another page once cancellation has been requested.
+    throwIfCancelled();
     pages += 1;
     const response = await timedFetch(nextUrl, {
       headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
@@ -72,6 +87,7 @@ async function fetchOperationsPages(query: OperationsQuery): Promise<OperationsR
     }
 
     nextUrl = collection._links?.next?.href;
+    setPages(pages);
   }
 
   return {

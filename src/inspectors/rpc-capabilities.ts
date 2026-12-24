@@ -89,14 +89,18 @@ async function sendJsonRpc<T>(
   method: string,
   params: Record<string, unknown> = {},
 ): Promise<T> {
-  const response = await timedFetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'User-Agent': 'Stellar-API-Inspector/1.0',
+  const response = await timedFetch(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Stellar-API-Inspector/1.0',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  });
+    { pool: 'soroban' },
+  );
 
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} ${response.statusText}`);

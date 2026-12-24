@@ -209,6 +209,10 @@ import { registerTransactionLifecycleCommands } from './commands/transaction-lif
 import { registerAssetVerificationProfileCommands } from './commands/asset-verification-profiles';
 import { registerTransactionScenarioCommands } from './commands/transaction-scenarios';
 import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
+import { registerIssue360Commands } from './commands/issue-360';
+import { registerIssue362Commands } from './commands/issue-362';
+import { registerIssue384Commands } from './commands/issue-384';
+import { registerIssue409Commands } from './commands/issue-409';
 
 import {
   beginCommandDeadline,
@@ -245,7 +249,13 @@ program
     '--overall-timeout <duration>',
     'Max time for the whole command, across all requests and pages (default 120s)',
   )
-  .version('1.0.0');
+  .option(
+    '--concurrency <n>',
+    'Max simultaneous requests for both Horizon and Soroban RPC (default: Horizon 6, Soroban 4)',
+  )
+  .option('--horizon-concurrency <n>', 'Max simultaneous Horizon requests (default 6)')
+  .option('--soroban-concurrency <n>', 'Max simultaneous Soroban RPC requests (default 4)')
+  .version(INSPECTOR_VERSION);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -256,6 +266,8 @@ program
  * In JSON mode all spinner output must stay off stdout so the JSON stream
  * remains clean and parseable by tools like jq.
  */
+const activeSpinners = new Set<{ stop(): unknown }>();
+
 function makeSpinner(text: string, jsonMode: boolean) {
   if (jsonMode) {
     // Return a no-op spinner so callers don't need to guard every call site.
@@ -265,7 +277,18 @@ function makeSpinner(text: string, jsonMode: boolean) {
       start: () => noopSpinner,
     };
   }
-  return ora(text);
+  const spinner = ora(text);
+  activeSpinners.add(spinner);
+  // After an interruption the spinner must not print a misleading success/failure line.
+  for (const method of ['succeed', 'fail', 'warn', 'info'] as const) {
+    const original = spinner[method].bind(spinner);
+    spinner[method] = ((msg?: string) => {
+      activeSpinners.delete(spinner);
+      if (getCancellation().isCancelled) return spinner.stop();
+      return original(msg);
+    }) as typeof spinner.succeed;
+  }
+  return spinner;
 }
 
 const noopSpinner = {
@@ -301,6 +324,8 @@ function writeResult(
   options: { json?: boolean; output?: string },
   prettyText: string,
 ): void {
+  // Policy: nothing produced after cancellation is written as a finished report.
+  if (getCancellation().isCancelled) return;
   if (options.json) {
     const jsonStr = JSON.stringify({ ok: true, data }, null, 2);
     if (options.output) {
@@ -2101,7 +2126,12 @@ program
     text += formatTable(headerRows);
 
     text += `\n${chalk.bold.cyan(`--- Operations (${decoded.operations.length}) ---`)}\n`;
+    // Rendering a very large envelope can take a while: yield so Ctrl+C is honoured.
+    getCancellation().noteLimitation(
+      'parsing a single XDR envelope is atomic and cannot be interrupted midway',
+    );
     for (const op of decoded.operations) {
+      if (op.index % 256 === 0) await checkpoint();
       text += `\n${chalk.yellow(`#${op.index + 1} ${op.type}`)}\n`;
       const opRows = [['Property', 'Value']];
       for (const [key, value] of Object.entries(op.details)) {
@@ -2113,6 +2143,7 @@ program
     text += `\n${chalk.bold.cyan(`--- Signatures (${decoded.signatures.length}) ---`)}\n`;
     const sigRows = [['#', 'Hint', 'Signature (base64)']];
     for (const sig of decoded.signatures) {
+      if (sig.index % 256 === 0) await checkpoint();
       sigRows.push([
         String(sig.index + 1),
         sig.hint,
@@ -4607,6 +4638,10 @@ registerAssetVerificationProfileCommands(program);
 registerTransactionScenarioCommands(program);
 registerLedgerOperationTypeDistributionCommands(program);
 registerNetworkDiagnosticsCommands(program);
+registerIssue360Commands(program);
+registerIssue362Commands(program);
+registerIssue384Commands(program);
+registerIssue409Commands(program);
 registerDevdaveAssignedCommands(program);
 registerFrancisAssignedCommands(program);
 registerOgunAssignedCommands(program);
@@ -4887,3 +4922,13 @@ if (process.argv.length <= 2) {
     process.exit(1);
   });
 }
+
+main().catch((err: unknown) => {
+  if (getCancellation().isCancelled) {
+    reportCancellation();
+    process.exit(ExitCode.CANCELLED);
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  logger.error(message);
+  process.exit(ExitCode.FAILURE);
+});
