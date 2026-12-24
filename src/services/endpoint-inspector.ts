@@ -156,7 +156,7 @@ interface HorizonSuccess {
 
 async function tryHorizon(
   url: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   captureHeaders = false,
 ): Promise<HorizonSuccess | OfflineAttempt> {
   const validation = validateHorizonUrl(url);
@@ -277,7 +277,7 @@ async function sorobanRpcCall<T>(
 
 async function trySoroban(
   url: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   captureHeaders = false,
 ): Promise<SorobanSuccess | OfflineAttempt> {
   try {
@@ -414,7 +414,7 @@ interface InspectResult {
 
 async function detectAndInspect(
   url: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   captureHeaders = false,
 ): Promise<InspectResult> {
   // ── 1. Try Horizon ──────────────────────────────────────────────────────
@@ -513,7 +513,13 @@ export async function compareEndpoints(
   urls: string[],
   options: EndpointComparisonOptions = {},
 ): Promise<EndpointComparisonResult> {
-  const timeoutMs = options.timeout ?? 10000;
+  // Historical per-request default of 10s applies unless the user configured
+  // timeouts globally (env / --connect-timeout / --response-timeout).
+  const timeoutMs = options.timeout;
+  const legacyDefault: Partial<TimeoutPolicy> = {
+    ...(isTimeoutExplicit('connectMs') ? {} : { connectMs: 10_000 }),
+    ...(isTimeoutExplicit('responseMs') ? {} : { responseMs: 10_000 }),
+  };
   const captureHeaders = options.includeHeaders === true;
   const deduplicated = [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
 
@@ -551,7 +557,13 @@ export async function compareEndpoints(
   }
 
   const inspectResults = await Promise.all(
-    orderedTargets.map((target) => detectAndInspect(target.url, timeoutMs, captureHeaders)),
+    orderedTargets.map((target) =>
+      withOperationDeadline(
+        'compare-endpoints',
+        () => detectAndInspect(target.url, timeoutMs, captureHeaders),
+        timeoutMs === undefined ? legacyDefault : {},
+      ),
+    ),
   );
   cancel.throwIfCancelled({ endpoints: settled });
 

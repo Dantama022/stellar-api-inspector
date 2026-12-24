@@ -214,6 +214,19 @@ import { registerIssue362Commands } from './commands/issue-362';
 import { registerIssue384Commands } from './commands/issue-384';
 import { registerIssue409Commands } from './commands/issue-409';
 
+import {
+  beginCommandDeadline,
+  getDefaultTimeoutPolicy,
+  installSdkTimeouts,
+  isTimeoutExplicit,
+  parseTimeoutOptions,
+  parseTimeoutValue,
+  resolveTimeoutPolicy,
+  setDefaultTimeoutPolicy,
+  timeoutOptionsFromEnv,
+  type TimeoutPolicy,
+} from '../utils/timeout';
+
 dotenv.config();
 
 const program = new Command();
@@ -4844,6 +4857,55 @@ registerDiagnosticReportViewerCommands(program);
 // ISSUE-372: Local Command Usage Analytics
 // ---------------------------------------------------------------------------
 registerUsageAnalyticsCommands(program);
+
+// Timeout policy: precedence is command flags > global flags > environment > defaults
+// ---------------------------------------------------------------------------
+
+const TIMEOUT_KEYS: Array<keyof TimeoutPolicy> = ['connectMs', 'responseMs', 'overallMs'];
+
+program.commands
+  .filter((cmd) => cmd.name() !== 'decode')
+  .forEach((cmd) => {
+    const has = (flag: string) => cmd.options.some((o) => o.long === flag);
+    if (!has('--connect-timeout')) {
+      cmd.option('--connect-timeout <duration>', 'Override the connect timeout for this command');
+    }
+    if (!has('--response-timeout')) {
+      cmd.option(
+        '--response-timeout <duration>',
+        'Override the per-request timeout for this command',
+      );
+    }
+    if (!has('--overall-timeout')) {
+      cmd.option(
+        '--overall-timeout <duration>',
+        'Override the overall deadline for this command (raise it for long ranges)',
+      );
+    }
+  });
+
+program.hook('preAction', (thisCommand, actionCommand) => {
+  const opts = actionCommand.opts() as { json?: boolean };
+  try {
+    const fromEnv = timeoutOptionsFromEnv();
+    const fromGlobal = parseTimeoutOptions(thisCommand.opts());
+    const fromCommand = parseTimeoutOptions(
+      actionCommand === thisCommand ? {} : actionCommand.opts(),
+    );
+    const policy = resolveTimeoutPolicy(fromEnv, fromGlobal);
+    const explicit = TIMEOUT_KEYS.filter(
+      (k) => fromEnv[k] !== undefined || fromGlobal[k] !== undefined,
+    );
+    setDefaultTimeoutPolicy(policy, explicit);
+    installSdkTimeouts();
+    beginCommandDeadline(actionCommand.name(), fromCommand);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (opts.json) outputJsonError(message);
+    logger.error(message);
+    process.exit(1);
+  }
+});
 
 if (process.argv.length <= 2) {
   runInteractiveMode(process.argv, async (argv) => {
