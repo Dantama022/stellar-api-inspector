@@ -217,7 +217,7 @@ const program = new Command();
 program
   .name('stellar-api-inspector')
   .description('🔍 CLI inspection and health-checking tool for Stellar & Soroban endpoints')
-  .version('1.0.0');
+  .version(INSPECTOR_VERSION);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -4802,3 +4802,9 @@ if (process.argv.length <= 2) {
     process.exit(1);
   });
 }
+
+main().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  logger.error(message);
+  process.exit(1);
+});

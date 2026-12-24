@@ -1730,6 +1730,19 @@ This report focuses on operation type distribution only; it does not analyze ope
 - `-o, --output <path>`: Save inspection output directly to a file (JSON or Markdown).
 - `-v, --verbose`: Turn on debug logging.
 
+## Plugins
+
+Extend the CLI with custom read-only diagnostic commands. Plugins are loaded only when you explicitly install them:
+
+```bash
+stellar-api-inspector plugin install ./examples/plugins/ledger-lag/stellar-plugin.json
+stellar-api-inspector plugin list
+stellar-api-inspector ledger-lag --max-age 30
+stellar-api-inspector plugin remove ledger-lag
+```
+
+See the [Plugin Guide](docs/PLUGINS.md) for the manifest format, plugin API, compatibility rules and removal.
+
 ## Contributing
 
 We welcome contributions! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for details on code style, testing, and how to pick up open issues from our roadmap.
