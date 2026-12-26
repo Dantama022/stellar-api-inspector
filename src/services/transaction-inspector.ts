@@ -9,6 +9,8 @@
  * and the application-level return value.
  */
 
+import { timedFetch } from '../utils/timeout';
+
 // ---------------------------------------------------------------------------
 // JSON-RPC transport
 // ---------------------------------------------------------------------------
@@ -25,7 +27,7 @@ async function sendJsonRpc<T>(
   method: string,
   params: Record<string, unknown> = {},
 ): Promise<T> {
-  const response = await fetch(url, {
+  const response = await timedFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

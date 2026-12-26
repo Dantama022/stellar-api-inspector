@@ -1,4 +1,5 @@
 import { normalizeHorizonUrl } from '../utils/urls';
+import { rethrowIfOverallTimeout, timedFetch } from '../utils/timeout';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -119,7 +120,7 @@ export async function fetchAccountActivity(query: ActivityQuery): Promise<Activi
 
   const txUrl = buildTransactionsUrl(horizonUrl, query.accountId, limit, query.cursor);
 
-  const txResponse = await fetch(txUrl, {
+  const txResponse = await timedFetch(txUrl, {
     headers: { 'User-Agent': USER_AGENT },
   });
 
@@ -196,7 +197,7 @@ async function fetchOperationTypes(
     `${horizonUrl}/transactions/${tx.hash}/operations`;
 
   try {
-    const response = await fetch(opsUrl, {
+    const response = await timedFetch(opsUrl, {
       headers: { 'User-Agent': USER_AGENT },
     });
 
@@ -215,7 +216,8 @@ async function fetchOperationTypes(
       }
     }
     return types;
-  } catch {
+  } catch (err: unknown) {
+    rethrowIfOverallTimeout(err);
     return [];
   }
 }

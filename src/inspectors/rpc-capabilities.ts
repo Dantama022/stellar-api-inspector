@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger';
 import { validateHorizonUrl } from '../utils/urls';
+import { rethrowIfOverallTimeout, timedFetch } from '../utils/timeout';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -88,14 +89,18 @@ async function sendJsonRpc<T>(
   method: string,
   params: Record<string, unknown> = {},
 ): Promise<T> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'User-Agent': 'Stellar-API-Inspector/1.0',
+  const response = await timedFetch(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Stellar-API-Inspector/1.0',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  });
+    { pool: 'soroban' },
+  );
 
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} ${response.statusText}`);
@@ -208,6 +213,7 @@ export async function inspectRpcCapabilities(url: string): Promise<RpcCapabiliti
     networkPassphrase = networkRes?.networkPassphrase ?? networkRes?.passphrase;
     protocolVersion = networkRes?.protocolVersion;
   } catch (err: unknown) {
+    rethrowIfOverallTimeout(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`RPC getNetwork failed for ${url} (non-fatal): ${message}`);
   }
@@ -226,6 +232,7 @@ export async function inspectRpcCapabilities(url: string): Promise<RpcCapabiliti
       latestLedgerCloseTimeIso = new Date(closeTime * 1000).toISOString();
     }
   } catch (err: unknown) {
+    rethrowIfOverallTimeout(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`RPC getLatestLedger failed for ${url} (non-fatal): ${message}`);
   }
@@ -242,6 +249,7 @@ export async function inspectRpcCapabilities(url: string): Promise<RpcCapabiliti
       };
     }
   } catch (err: unknown) {
+    rethrowIfOverallTimeout(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`RPC getServerInfo failed for ${url} (non-fatal): ${message}`);
   }
