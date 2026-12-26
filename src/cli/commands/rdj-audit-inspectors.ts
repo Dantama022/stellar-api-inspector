@@ -11,6 +11,7 @@ import {
 } from '../../services/rdj-fee-payment-reconciliation';
 import { formatRdjTxSetReport, inspectTransactionSet } from '../../services/rdj-transaction-set-inspection';
 import { formatRdjLedgerKeyReport, inspectLedgerKey } from '../../services/rdj-ledger-key-inspection';
+import { exitCodeForError, reportFindings } from '../exit-codes';
 
 function readInput(file: string): string {
   return file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(file, 'utf8');
@@ -24,7 +25,7 @@ function fail(err: unknown, json: boolean | undefined): void {
   const message = err instanceof Error ? err.message : String(err);
   if (json) process.stdout.write(JSON.stringify({ ok: false, error: { message } }, null, 2) + '\n');
   else process.stderr.write(`Error: ${message}\n`);
-  process.exitCode = 1;
+  process.exitCode = exitCodeForError(err);
 }
 
 export function registerRdjAuditInspectorsCommands(program: Command): void {
@@ -37,7 +38,7 @@ export function registerRdjAuditInspectorsCommands(program: Command): void {
       try {
         const result = validateHorizonTransactionResponse(parseHorizonTransactionJson(readInput(file)));
         emit(result, options.json, formatRdjTxResponseValidation(result));
-        if (result.status === 'invalid' || result.status === 'inconclusive') process.exitCode = 1;
+        if (result.status === 'invalid' || result.status === 'inconclusive') reportFindings('error');
       } catch (err) {
         fail(err, options.json);
       }
@@ -69,7 +70,7 @@ export function registerRdjAuditInspectorsCommands(program: Command): void {
       try {
         const r = inspectTransactionSet(readInput(file), options.expectedHash);
         emit(r, options.json, formatRdjTxSetReport(r));
-        if (r.hashMatches === false) process.exitCode = 1;
+        if (r.hashMatches === false) reportFindings('error');
       } catch (err) {
         fail(err, options.json);
       }

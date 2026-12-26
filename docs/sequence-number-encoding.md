@@ -42,7 +42,7 @@ The text output has four parts:
 
 The `--json` output is `{ "ok": true, "data": ... }`. Every sequence value in it is a string, including
 `sdk.value`, `hex` and `xdr.bytesHex`. Errors are `{ "ok": false, "error": { "message": ... } }` and the
-exit code is 1.
+exit code is 2.
 
 ## Encoding rules
 

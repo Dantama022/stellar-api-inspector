@@ -1,0 +1,57 @@
+name: Local integration
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-network:
+    name: Local Stellar network
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Unit tests of the integration environment
+        run: npx jest --ci tests/local-net
+
+      - name: Missing services are reported (exit code 3)
+        run: |
+          code=0
+          npm run -s local-net -- check || code=$?
+          test "$code" -eq 3
+
+      - name: Run the scenarios against a disposable network
+        run: npm run -s local-net -- test --managed --json --output local-net-report.json
+
+      - name: Show the report
+        if: always()
+        run: cat local-net-report.json || true
+
+      - name: Nothing is left behind
+        if: always()
+        run: test -z "$(docker ps --all --quiet --filter label=stellar-api-inspector.local-net.instance)"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-net-report
+          path: local-net-report.json
+          if-no-files-found: ignore

@@ -16,11 +16,12 @@ import {
 } from '../../services/home-domain-dns-inspection';
 import { formatHomeDomainDnsReport } from '../../output/home-domain-dns-report';
 import { validateHorizonUrl, normalizeHorizonUrl } from '../../utils/urls';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${chalk.red(message)}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function parseTimeout(value: string, json?: boolean): number {
@@ -94,7 +95,7 @@ export function registerHomeDomainDnsCommands(program: Command): void {
             ? await inspectAccountHomeDomainDns(options.account, horizonUrl, { resolverServers, timeoutMs })
             : await inspectHomeDomainDns(domainArg as string, { resolverServers, timeoutMs });
         } catch (err) {
-          fail((err as Error).message, options.json);
+          fail((err as Error).message, options.json, exitCodeForError(err));
         }
 
         const out = options.json

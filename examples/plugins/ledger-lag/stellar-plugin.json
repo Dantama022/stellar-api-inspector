@@ -1,0 +1,12 @@
+{
+  "id": "ledger-lag",
+  "name": "Ledger Lag Check",
+  "version": "1.0.0",
+  "description": "Read-only check that Horizon's latest ledger is recent.",
+  "entry": "index.js",
+  "commands": ["ledger-lag"],
+  "compatibility": {
+    "pluginApi": 1,
+    "inspector": ">=1.0.0 <2.0.0"
+  }
+}

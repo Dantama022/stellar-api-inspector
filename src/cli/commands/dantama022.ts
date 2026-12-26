@@ -16,6 +16,7 @@ import { inspectPeerConnectivity } from '../../services/stellar-core-peer-inspec
 import { formatPeerInspectionReport } from '../../output/stellar-core-peer-inspection-report';
 import { runDbDiagnostics } from '../../services/stellar-core-db-diagnostics';
 import { formatDbDiagnosticsReport } from '../../output/stellar-core-db-diagnostics-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -28,10 +29,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function collect(value: string, previous: string[]): string[] {
@@ -59,13 +60,13 @@ export function registerDantama022Commands(program: Command): void {
         try {
           content = fs.readFileSync(options.file, 'utf8');
         } catch (err) {
-          fail(`Unable to read file '${options.file}': ${err instanceof Error ? err.message : String(err)}`, options.json);
+          fail(`Unable to read file '${options.file}': ${err instanceof Error ? err.message : String(err)}`, options.json, exitCodeForError(err));
         }
         let parsed: unknown;
         try {
           parsed = JSON.parse(content);
         } catch (err) {
-          fail(`Invalid JSON in file '${options.file}': ${err instanceof Error ? err.message : String(err)}`, options.json);
+          fail(`Invalid JSON in file '${options.file}': ${err instanceof Error ? err.message : String(err)}`, options.json, exitCodeForError(err));
         }
         if (Array.isArray(parsed)) {
           rawSets.push(...parsed);
@@ -86,9 +87,9 @@ export function registerDantama022Commands(program: Command): void {
         const report = inspectQuorumSets({ sets: rawSets });
         emit(report, options, formatQuorumSetInspectionReport(report));
         const hasErrors = report.findings.some((f) => f.severity === 'error');
-        if (hasErrors) process.exitCode = 1;
+        if (hasErrors) reportFindings('error');
       } catch (err) {
-        fail(err instanceof Error ? err.message : String(err), options.json);
+        fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
       }
     });
 
@@ -110,9 +111,9 @@ export function registerDantama022Commands(program: Command): void {
       try {
         const report = auditConfigSecrets({ files });
         emit(report, options, formatConfigSecretAuditReport(report));
-        if (report.summary.criticalCount > 0) process.exitCode = 1;
+        if (report.summary.criticalCount > 0) reportFindings('error');
       } catch (err) {
-        fail(err instanceof Error ? err.message : String(err), options.json);
+        fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
       }
     });
 
@@ -136,12 +137,12 @@ export function registerDantama022Commands(program: Command): void {
         try {
           content = fs.readFileSync(filePath, 'utf8');
         } catch (err) {
-          fail(`Unable to read file '${filePath}': ${err instanceof Error ? err.message : String(err)}`, options.json);
+          fail(`Unable to read file '${filePath}': ${err instanceof Error ? err.message : String(err)}`, options.json, exitCodeForError(err));
         }
         try {
           snapshots.push(JSON.parse(content));
         } catch (err) {
-          fail(`Invalid JSON in file '${filePath}': ${err instanceof Error ? err.message : String(err)}`, options.json);
+          fail(`Invalid JSON in file '${filePath}': ${err instanceof Error ? err.message : String(err)}`, options.json, exitCodeForError(err));
         }
       }
 
@@ -149,7 +150,7 @@ export function registerDantama022Commands(program: Command): void {
         try {
           snapshots.push(JSON.parse(s));
         } catch (err) {
-          fail(`Invalid inline snapshot JSON: ${err instanceof Error ? err.message : String(err)}`, options.json);
+          fail(`Invalid inline snapshot JSON: ${err instanceof Error ? err.message : String(err)}`, options.json, exitCodeForError(err));
         }
       }
 
@@ -161,9 +162,9 @@ export function registerDantama022Commands(program: Command): void {
         const report = inspectPeerConnectivity({ snapshots: snapshots as any[] });
         emit(report, options, formatPeerInspectionReport(report));
         const hasErrors = report.findings.some((f) => f.severity === 'error');
-        if (hasErrors) process.exitCode = 1;
+        if (hasErrors) reportFindings('error');
       } catch (err) {
-        fail(err instanceof Error ? err.message : String(err), options.json);
+        fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
       }
     });
 
@@ -202,9 +203,9 @@ export function registerDantama022Commands(program: Command): void {
         });
         emit(report, options, formatDbDiagnosticsReport(report));
         const hasErrors = report.findings.some((f) => f.severity === 'critical' || f.severity === 'error');
-        if (hasErrors && !report.summary.reachable) process.exitCode = 1;
+        if (hasErrors && !report.summary.reachable) reportFindings('error');
       } catch (err) {
-        fail(err instanceof Error ? err.message : String(err), options.json);
+        fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
       }
     });
 }

@@ -17,6 +17,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Command } from 'commander';
 import { outputJson, outputHuman, OutputOptions } from '../utils/output';
+import { exitCodeForError } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Types & Schema
@@ -483,7 +484,7 @@ export function registerSdkInteropCommand(program: Command): void {
         } else {
           outputHuman(`Error: ${message}`);
         }
-        process.exitCode = 1;
+        process.exitCode = exitCodeForError(err);
       }
     });
 
@@ -570,7 +571,7 @@ export function registerSdkInteropCommand(program: Command): void {
           } else {
             outputHuman(`Error: ${message}`);
           }
-          process.exitCode = 1;
+          process.exitCode = exitCodeForError(err);
         }
       }
     );

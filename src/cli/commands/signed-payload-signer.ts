@@ -8,11 +8,12 @@ import chalk from 'chalk';
 import { outputJsonError } from '../../output/json';
 import { inspectSignedPayloadSigners } from '../../services/signed-payload-signer-inspection';
 import { formatSignedPayloadSigners } from '../../output/signed-payload-signer-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${chalk.red(message)}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readInput(input: string, json?: boolean): string {
@@ -20,14 +21,14 @@ function readInput(input: string, json?: boolean): string {
     try {
       return fs.readFileSync(0, 'utf8');
     } catch (err) {
-      fail(`Cannot read stdin: ${(err as Error).message}`, json);
+      fail(`Cannot read stdin: ${(err as Error).message}`, json, exitCodeForError(err));
     }
   }
   if (fs.existsSync(input)) {
     try {
       return fs.readFileSync(input, 'utf8');
     } catch (err) {
-      fail(`Cannot read ${input}: ${(err as Error).message}`, json);
+      fail(`Cannot read ${input}: ${(err as Error).message}`, json, exitCodeForError(err));
     }
   }
   return input;
@@ -62,7 +63,7 @@ export function registerSignedPayloadSignerCommands(program: Command): void {
       }
 
       if (reports.some((r) => r.validation.status !== 'valid')) {
-        process.exitCode = 1;
+        reportFindings('error');
       }
     });
 }

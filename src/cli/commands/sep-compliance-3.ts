@@ -29,6 +29,7 @@ import { auditSorobanArgFlow } from '../../services/soroban-arg-flow-audit';
 import { formatSorobanArgFlowAuditReport } from '../../output/soroban-arg-flow-audit-report';
 import { auditAuthConfig } from '../../services/auth-config-audit';
 import { formatAuthConfigAuditReport } from '../../output/auth-config-audit-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Local helpers (mirror the pattern used by dev-makeem.ts)
@@ -45,10 +46,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readStdin(): Promise<string> {
@@ -110,10 +111,10 @@ export function registerSepCompliance3Commands(program: Command): void {
               | undefined,
           });
           emit(result, options, formatSep5DerivationPathAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );
@@ -156,7 +157,7 @@ export function registerSepCompliance3Commands(program: Command): void {
             payload = await fs.promises.readFile(options.file, 'utf8');
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            fail(`Could not read payload file: ${msg}`, options.json);
+            fail(`Could not read payload file: ${msg}`, options.json, exitCodeForError(err));
           }
         }
         if (payload === undefined && options.stdin) {
@@ -169,10 +170,10 @@ export function registerSepCompliance3Commands(program: Command): void {
             asset: options.asset,
           });
           emit(result, options, formatSep17MetadataAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );
@@ -230,7 +231,7 @@ export function registerSepCompliance3Commands(program: Command): void {
             }
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            fail(`Could not read ScVal file: ${msg}`, options.json);
+            fail(`Could not read ScVal file: ${msg}`, options.json, exitCodeForError(err));
           }
         }
 
@@ -259,10 +260,10 @@ export function registerSepCompliance3Commands(program: Command): void {
             maxDepthWarning,
           });
           emit(result, options, formatSorobanArgFlowAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );
@@ -315,10 +316,10 @@ export function registerSepCompliance3Commands(program: Command): void {
             policy,
           });
           emit(result, options, formatAuthConfigAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );

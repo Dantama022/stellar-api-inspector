@@ -4,6 +4,7 @@ import { auditHorizonRedirects, formatRedirectAuditReport } from '../../services
 import { inspectLedgerEntryXdr, formatLedgerEntryReport } from '../../services/mk-ledger-entry-inspector';
 import fs from 'fs';
 import { diagnoseHorizonCache, formatCacheDiagnosticReport } from '../../services/mk-horizon-cache-diagnostics';
+import { exitCodeForError, reportFindings } from '../exit-codes';
 
 function emitMk(data: unknown, json: boolean | undefined, text: string): void {
   process.stdout.write((json ? JSON.stringify({ ok: true, data }, null, 2) : text) + '\n');
@@ -70,10 +71,10 @@ export function registerMakeemHorizonDiagCommands(program: Command): void {
         input = fs.readFileSync(source === '-' ? 0 : source, 'utf8');
       } catch (e) {
         process.stderr.write(`Cannot read input: ${e instanceof Error ? e.message : String(e)}\n`);
-        process.exit(1);
+        process.exit(exitCodeForError(e));
       }
       const report = inspectLedgerEntryXdr(input);
       emitMk(report, o.json, formatLedgerEntryReport(report));
-      if (!report.valid) process.exitCode = 1;
+      if (!report.valid) reportFindings('error');
     });
 }

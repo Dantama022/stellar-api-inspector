@@ -13,6 +13,7 @@ import {
   SubmissionTimestamp,
 } from '../../services/transaction-inclusion-delay';
 import { formatTransactionInclusionDelayReport } from '../../output/transaction-inclusion-delay-report';
+import { exitCodeForError, reportFindings } from '../exit-codes';
 
 const DEFAULT_HORIZON = 'https://horizon-testnet.stellar.org';
 
@@ -115,12 +116,12 @@ export function registerOgunu7747Commands(program: Command): void {
             writeOutput(options.output, formatAccountActivityCsv(report));
             process.stderr.write(`${formatAccountActivitySummary(report)}\n`);
           }
-          if (!report.summary.complete) process.exitCode = 1;
+          if (!report.summary.complete) reportFindings('error');
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          if (options.format === 'json') outputJsonError(message);
+          if (options.format === 'json') outputJsonError(message, exitCodeForError(error));
           process.stderr.write(`${message}\n`);
-          process.exitCode = 1;
+          process.exitCode = exitCodeForError(error);
         }
       },
     );
@@ -176,12 +177,12 @@ export function registerOgunu7747Commands(program: Command): void {
             ? `${JSON.stringify({ ok: true, data: report }, null, 2)}\n`
             : `${formatTransactionInclusionDelayReport(report)}\n`;
           writeOutput(options.output, contents);
-          if (!report.summary.complete) process.exitCode = 1;
+          if (!report.summary.complete) reportFindings('error');
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, exitCodeForError(error));
           process.stderr.write(`${message}\n`);
-          process.exitCode = 1;
+          process.exitCode = exitCodeForError(error);
         }
       },
     );

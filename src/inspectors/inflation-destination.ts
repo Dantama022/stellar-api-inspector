@@ -11,6 +11,7 @@
 import { Horizon, StrKey } from '@stellar/stellar-sdk';
 import { logger } from '../utils/logger';
 import { normalizeHorizonUrl } from '../utils/urls';
+import { recordHandledError } from '../cli/exit-codes';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -283,6 +284,7 @@ export async function inspectInflationDestination(
     const acc = await server.loadAccount(accountId);
     return buildInspection(acc as unknown as Record<string, unknown>, 'horizon');
   } catch (err: unknown) {
+    recordHandledError(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Inflation destination inspection failed for ${accountId}: ${message}`);
     return null;

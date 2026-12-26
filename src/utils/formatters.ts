@@ -1,7 +1,12 @@
 import { table, TableUserConfig } from 'table';
 import chalk from 'chalk';
+import { profiler } from './execution-profiler';
 
 export function formatTable(data: string[][], headerColor = chalk.bold.cyan): string {
+  return profiler.measure('report-generation', () => renderTable(data, headerColor));
+}
+
+function renderTable(data: string[][], headerColor: typeof chalk.bold.cyan): string {
   if (data.length === 0) return '';
 
   const formattedData = data.map((row, index) => {

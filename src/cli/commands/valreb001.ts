@@ -21,6 +21,7 @@ import {
 import { formatAccountBalanceComparison } from '../../output/account-balance-snapshot';
 import { inspectOperationSupport } from '../../services/operation-support-matrix';
 import { formatOperationSupportMatrix } from '../../output/operation-support-matrix';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
 const noopSpinner = {
   succeed: (_msg?: string) => undefined,
@@ -86,9 +87,9 @@ export function registerValreb001Commands(program: Command): void {
         );
         if (report.status === 'failed') {
           spinner.fail('Network passphrase audit failed.');
-          if (options.json) outputJsonError(report.findings[0]);
+          if (options.json) outputJsonError(report.findings[0], ExitCode.INVALID_INPUT);
           logger.error(report.findings[0]);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
         spinner.succeed('Network passphrase audit complete.');
         writeResult(report, options, formatNetworkPassphraseSignatureAudit(report));
@@ -117,9 +118,9 @@ export function registerValreb001Commands(program: Command): void {
         const current = await fetchDataSnapshot(options.horizon, accountId, options.network ?? null);
         if (!current.snapshot) {
           spinner.fail('Account data retrieval failed.');
-          if (options.json) outputJsonError(current.error);
+          if (options.json) outputJsonError(current.error, ExitCode.INVALID_INPUT);
           logger.error(current.error);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
           return;
         }
         if (options.export) {
@@ -140,9 +141,9 @@ export function registerValreb001Commands(program: Command): void {
         } catch (err: unknown) {
           const message = `Unable to read snapshot: ${err instanceof Error ? err.message : String(err)}`;
           spinner.fail(message);
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, exitCodeForError(err));
           logger.error(message);
-          process.exit(1);
+          process.exit(exitCodeForError(err));
           return;
         }
         const parsed = parseDataSnapshot(raw);
@@ -176,9 +177,9 @@ export function registerValreb001Commands(program: Command): void {
         const current = await fetchBalanceSnapshot(options.horizon, accountId, options.network ?? null);
         if (!current.snapshot) {
           spinner.fail('Balance snapshot retrieval failed.');
-          if (options.json) outputJsonError(current.error);
+          if (options.json) outputJsonError(current.error, ExitCode.INVALID_INPUT);
           logger.error(current.error);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
           return;
         }
         if (options.export) {
@@ -199,17 +200,17 @@ export function registerValreb001Commands(program: Command): void {
         } catch (err: unknown) {
           const message = `Unable to read snapshot: ${err instanceof Error ? err.message : String(err)}`;
           spinner.fail(message);
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, exitCodeForError(err));
           logger.error(message);
-          process.exit(1);
+          process.exit(exitCodeForError(err));
           return;
         }
         const parsed = parseBalanceSnapshot(raw);
         if (!parsed.snapshot) {
           spinner.fail(parsed.error);
-          if (options.json) outputJsonError(parsed.error);
+          if (options.json) outputJsonError(parsed.error, ExitCode.INVALID_INPUT);
           logger.error(parsed.error);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
           return;
         }
         const report = compareBalanceSnapshots(parsed.snapshot, current.snapshot);
@@ -248,9 +249,9 @@ export function registerValreb001Commands(program: Command): void {
         });
         if (report.status === 'failed') {
           spinner.fail('Operation support report failed.');
-          if (options.json) outputJsonError(report.findings[0]);
+          if (options.json) outputJsonError(report.findings[0], ExitCode.INVALID_INPUT);
           logger.error(report.findings[0]);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
           return;
         }
         spinner.succeed('Operation support report complete.');

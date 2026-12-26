@@ -102,7 +102,7 @@ describe('signature-hints CLI command (ISSUE-338)', () => {
     const parsed = JSON.parse(stdout);
     expect(parsed.ok).toBe(false);
     expect(parsed.error).toMatch(/Malformed or truncated transaction envelope XDR/);
-    expect(parsed.code).toBe(1);
+    expect(parsed.code).toBe(2);
   });
 
   it('returns a JSON error envelope for an invalid signer key', async () => {

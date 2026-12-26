@@ -1,0 +1,17 @@
+{
+  "networkPassphrase": "Standalone Network ; February 2017",
+  "endpoints": {
+    "horizon": "http://127.0.0.1:8000",
+    "rpc": "http://127.0.0.1:8000/rpc",
+    "friendbot": "http://127.0.0.1:8000/friendbot",
+    "core": "http://127.0.0.1:11626"
+  },
+  "container": {
+    "image": "stellar/quickstart:v697-b1725.1-latest"
+  },
+  "timeouts": {
+    "requestMs": 5000,
+    "scenarioMs": 60000,
+    "startupMs": 180000
+  }
+}

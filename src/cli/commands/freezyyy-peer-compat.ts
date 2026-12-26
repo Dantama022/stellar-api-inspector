@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { Command } from 'commander';
 import { formatPeerCompatText, inspectPeerProtocolCompat, PeerCompatStatus } from '../../services/freezyyy-peer-protocol-compat';
+import { exitCodeForError } from '../exit-codes';
 
 /** Offline: reads supplied peer metadata JSON; never alters peer connections. */
 export function registerFreezyyyPeerCompatCommands(program: Command): void {
@@ -21,7 +22,7 @@ export function registerFreezyyyPeerCompatCommands(program: Command): void {
         process.stdout.write(options.json ? `${JSON.stringify(report, null, 2)}\n` : `${formatPeerCompatText(report)}\n`);
       } catch (err) {
         process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     });
 }

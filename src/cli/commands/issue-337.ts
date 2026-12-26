@@ -11,6 +11,7 @@ import {
   AccountPublicKeyFingerprintReport,
   inspectAccountPublicKeyFingerprints,
 } from '../../inspectors/account-public-key-fingerprint';
+import { ExitCode, reportFindings } from '../exit-codes';
 
 function formatReport(report: AccountPublicKeyFingerprintReport): string {
   let text = `\n${chalk.bold.green('=== Account Public Key Fingerprints ===')}\n\n`;
@@ -76,9 +77,9 @@ export function registerIssue337Commands(program: Command): void {
       if (!result.report) {
         // Never log the supplied identifiers: an invalid entry may be a secret seed.
         const message = result.error ?? 'Failed to fingerprint account identifiers';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (options.json) {
@@ -88,6 +89,6 @@ export function registerIssue337Commands(program: Command): void {
       }
 
       // Invalid entries are reported per item; a non-zero exit lets scripts notice them.
-      if (result.report.summary.invalid > 0) process.exitCode = 1;
+      if (result.report.summary.invalid > 0) reportFindings('error');
     });
 }

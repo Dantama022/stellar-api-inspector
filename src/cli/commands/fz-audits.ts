@@ -5,11 +5,12 @@ import { diagnoseCompression, formatFzCompression } from '../../services/fz-comp
 import { fzReadXdrInput } from '../../services/fz-xdr-input';
 import { inspectLedgerCloseMeta, formatFzLedgerCloseMeta } from '../../services/fz-ledger-close-meta';
 import { inspectLedgerHeader, formatFzLedgerHeader } from '../../services/fz-ledger-header';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
-function fzFail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fzFail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 export function registerFzAuditCommands(program: Command): void {
@@ -55,7 +56,7 @@ export function registerFzAuditCommands(program: Command): void {
         const r = inspectLedgerCloseMeta(fzReadXdrInput(source));
         process.stdout.write((o.json ? JSON.stringify({ ok: true, data: r }, null, 2) : formatFzLedgerCloseMeta(r)) + '\n');
       } catch (e) {
-        fzFail((e as Error).message, o.json);
+        fzFail((e as Error).message, o.json, exitCodeForError(e));
       }
     });
 
@@ -68,7 +69,7 @@ export function registerFzAuditCommands(program: Command): void {
         const r = inspectLedgerHeader(fzReadXdrInput(source));
         process.stdout.write((o.json ? JSON.stringify({ ok: true, data: r }, null, 2) : formatFzLedgerHeader(r)) + '\n');
       } catch (e) {
-        fzFail((e as Error).message, o.json);
+        fzFail((e as Error).message, o.json, exitCodeForError(e));
       }
     });
 }
