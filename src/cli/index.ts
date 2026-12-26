@@ -275,6 +275,7 @@ import { registerTransactionLifecycleCommands } from './commands/transaction-lif
 import { registerAssetVerificationProfileCommands } from './commands/asset-verification-profiles';
 import { registerTransactionScenarioCommands } from './commands/transaction-scenarios';
 import { registerNetworkDiagnosticsCommands } from './commands/network-diagnostics';
+import { registerLedgerReferenceInspectorCommands } from './commands/ledger-reference-inspectors';
 import { registerIssue360Commands } from './commands/issue-360';
 import { registerIssue362Commands } from './commands/issue-362';
 import { registerIssue384Commands } from './commands/issue-384';
@@ -4722,6 +4723,7 @@ registerDevdaveAssignedCommands(program);
 registerFrancisAssignedCommands(program);
 registerOgunAssignedCommands(program);
 registerUdokaAssignedCommands(program);
+registerLedgerReferenceInspectorCommands(program);
 registerIssue538Commands(program);
 registerIssue539Commands(program);
 registerIssue540Commands(program);

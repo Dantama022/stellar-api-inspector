@@ -1075,6 +1075,16 @@ npm run dev -- signed-payload-signer account-response.json --json
 
 The public key and payload are shown separately, with the original bytes kept as hex and base64. Weights and thresholds are not evaluated. See [docs/signed-payload-signer-inspection.md](docs/signed-payload-signer-inspection.md) for structure, finding codes and limitations.
 
+### Ledger Reference and Extra Signer Inspection
+
+```bash
+npm run dev -- ledger-hash-chain ./ledgers.json --starting-hash <hex>
+npm run dev -- ledger-previous-hash ./header.xdr --expected-hash <hex>
+npm run dev -- tx-set-previous-ledger ./tx-set.xdr --expected-hash <hex>
+npm run dev -- tx-extra-signers ./tx.xdr --account-file ./account.json
+```
+
+See [ledger-hash-chain](docs/ledger-hash-chain.md), [ledger-previous-hash](docs/ledger-previous-hash.md), [tx-set-previous-ledger](docs/tx-set-previous-ledger.md) and [tx-extra-signers](docs/tx-extra-signers.md) for input formats, results and limitations.
 ### Transaction SLA Monitoring
 
 Evaluate inclusion time, failure ratio and unresolved age against your own objectives, per workflow:
