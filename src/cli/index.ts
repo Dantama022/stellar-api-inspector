@@ -65,6 +65,7 @@ import { registerFreezyyyPeerCompatCommands } from './commands/freezyyy-peer-com
 import { registerRdjAuditInspectorsCommands } from './commands/rdj-audit-inspectors';
 import { registerTxSetPhaseCommands } from './commands/tx-set-phases';
 import { registerSequenceNumberEncodingCommands } from './commands/sequence-number-encoding';
+import { registerOperationLedgerEntryInspectorCommands } from './commands/operation-ledger-entry-inspectors';
 import { LAG_WARNING_THRESHOLD } from '../utils/health-score';
 import { outputJsonError } from '../output/json';
 import { inspectSorobanContract } from '../services/soroban-contract';
@@ -1125,6 +1126,7 @@ registerFreezyyyPeerCompatCommands(program);
 registerRdjAuditInspectorsCommands(program);
 registerTxSetPhaseCommands(program);
 registerSequenceNumberEncodingCommands(program);
+registerOperationLedgerEntryInspectorCommands(program);
 registerOgunu7747Commands(program);
 registerEmeka12Commands(program);
 
