@@ -126,6 +126,7 @@ import { registerMakeemHorizonDiagCommands } from './commands/makeem-horizon-dia
 import { registerAccountAssetDiagnosticsCommands } from './commands/account-asset-diagnostics';
 import { registerThanosmexcCommands } from './commands/thanosmexc';
 import { registerMakeemReports322325Commands } from './commands/makeem-reports-322-325';
+import { registerConfigPeerEventDiagnosticsCommands } from './commands/config-peer-event-diagnostics';
 import { registerSepCompliance2Commands } from './commands/sep-compliance-2';
 import { registerSepCompliance3Commands } from './commands/sep-compliance-3';
 import { registerSepCompliance4Commands } from './commands/sep-compliance-4';
@@ -2065,6 +2066,7 @@ registerAccountAssetDiagnosticsCommands(program);
 registerThanosmexcCommands(program);
 registerTransactionHorizonDiagnosticsCommands(program);
 registerMakeemReports322325Commands(program);
+registerConfigPeerEventDiagnosticsCommands(program);
 
 
 
