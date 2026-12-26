@@ -16,7 +16,8 @@
     "test:watch": "jest --watch",
     "typecheck": "tsc --noEmit",
     "clean": "rimraf dist",
-    "prepublishOnly": "npm run clean && npm run build"
+    "prepublishOnly": "npm run clean && npm run build",
+    "local-net": "ts-node src/cli/local-net.ts"
   },
   "keywords": [
     "stellar",

@@ -168,6 +168,7 @@ import { registerIssue339Commands } from './commands/issue-339';
 import { registerIssue338Commands } from './commands/issue-338';
 import { registerIssue337Commands } from './commands/issue-337';
 import { registerIssue436Commands } from './commands/issue-436';
+import { registerLocalNetCommands } from './commands/local-net';
 import { registerTxSlaMonitorCommands } from './commands/tx-sla-monitor';
 import dotenv from 'dotenv';
 import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
@@ -375,6 +376,7 @@ registerIssue339Commands(program);
 registerIssue338Commands(program);
 registerIssue337Commands(program);
 registerIssue436Commands(program);
+registerLocalNetCommands(program);
 registerTxSlaMonitorCommands(program);
 
 
