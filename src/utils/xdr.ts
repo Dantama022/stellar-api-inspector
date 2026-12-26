@@ -39,13 +39,24 @@ export function buildContractCodeLedgerKey(wasmHashHex: string): string {
   ).toXDR('base64');
 }
 
+/**
+ * Decode a ledger entry returned by Soroban RPC. `getLedgerEntries` returns
+ * `LedgerEntryData`; a full `LedgerEntry` is accepted as well.
+ */
+function decodeLedgerEntryData(entryXdr: string): xdr.LedgerEntryData {
+  try {
+    return xdr.LedgerEntryData.fromXDR(entryXdr, 'base64');
+  } catch {
+    return xdr.LedgerEntry.fromXDR(entryXdr, 'base64').data();
+  }
+}
+
 export function parseContractInstanceFromLedgerEntry(entryXdr: string): {
   wasmHash?: string;
   owner?: string;
   storageEntryCount: number;
 } {
-  const ledgerEntry = xdr.LedgerEntry.fromXDR(entryXdr, 'base64');
-  const data = ledgerEntry.data();
+  const data = decodeLedgerEntryData(entryXdr);
 
   if (data.switch().name !== 'contractData') {
     throw new Error('Ledger entry is not contract data');
@@ -75,8 +86,7 @@ export function parseContractInstanceFromLedgerEntry(entryXdr: string): {
 export function parseContractCodeFromLedgerEntry(entryXdr: string): {
   wasmSizeBytes?: number;
 } {
-  const ledgerEntry = xdr.LedgerEntry.fromXDR(entryXdr, 'base64');
-  const data = ledgerEntry.data();
+  const data = decodeLedgerEntryData(entryXdr);
 
   if (data.switch().name !== 'contractCode') {
     return {};

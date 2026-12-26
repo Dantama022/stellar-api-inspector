@@ -28,6 +28,7 @@ We use ESLint and Prettier to enforce code style.
 We use Jest for writing and running unit/integration tests.
 - Run tests: `npm test`
 - Run tests in watch mode: `npm run test:watch`
+- Run integration tests against a local Stellar network (needs Docker): `npm run local-net -- test --managed` ([guide](./docs/local-integration-testing.md))
 
 Please make sure all tests pass before submitting a Pull Request. If you add new functionality, please write accompanying Jest unit tests (using `nock` for network mocking if applicable).
 
