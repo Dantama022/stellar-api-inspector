@@ -16,6 +16,7 @@ import { analyzeTxFailurePatterns } from '../../services/tx-failure-pattern-anal
 import { formatTxFailurePatternAnalysisReport } from '../../output/tx-failure-pattern-analysis-report';
 import { correlateStellarCoreLogs } from '../../services/stellar-core-log-correlation';
 import { formatStellarCoreLogCorrelationReport } from '../../output/stellar-core-log-correlation-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -28,10 +29,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readStdin(): Promise<string> {
@@ -71,9 +72,9 @@ export function registerCoredevdaveCmdCommands(program: Command): void {
             maxOperationPages,
           });
           emit(result, options, formatSponsorshipRelationshipAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -95,9 +96,9 @@ export function registerCoredevdaveCmdCommands(program: Command): void {
           historical: options.historical,
         });
         emit(result, options, formatTxOperationCompatAuditReport(result));
-        if (result.summary.errors > 0) process.exitCode = 1;
+        if (result.summary.errors > 0) reportFindings('error');
       } catch (err) {
-        fail(err instanceof Error ? err.message : String(err), options.json);
+        fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
       }
     });
 
@@ -130,7 +131,7 @@ export function registerCoredevdaveCmdCommands(program: Command): void {
             records = JSON.parse(raw);
             if (!Array.isArray(records)) fail('File must contain a JSON array of transaction records.', options.json);
           } catch (err) {
-            fail(err instanceof Error ? err.message : String(err), options.json);
+            fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
           }
         } else if (options.stdin) {
           try {
@@ -138,7 +139,7 @@ export function registerCoredevdaveCmdCommands(program: Command): void {
             records = JSON.parse(raw);
             if (!Array.isArray(records)) fail('Stdin JSON must be an array of transaction records.', options.json);
           } catch (err) {
-            fail(err instanceof Error ? err.message : String(err), options.json);
+            fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
           }
         }
 
@@ -151,9 +152,9 @@ export function registerCoredevdaveCmdCommands(program: Command): void {
             limit: options.limit ? Number.parseInt(options.limit, 10) : undefined,
           });
           emit(result, options, formatTxFailurePatternAnalysisReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -175,7 +176,7 @@ export function registerCoredevdaveCmdCommands(program: Command): void {
           severityFilter: options.severity.length ? options.severity : undefined,
         });
         emit(result, options, formatStellarCoreLogCorrelationReport(result));
-        if (result.summary.errors > 0) process.exitCode = 1;
+        if (result.summary.errors > 0) reportFindings('error');
       },
     );
 }

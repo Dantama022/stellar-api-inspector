@@ -9,6 +9,7 @@ import { auditOperationSources } from '../../services/operation-source-auth-audi
 import { formatOperationSourceAuditReport } from '../../output/operation-source-auth-report';
 import { reportIssuerConcentration, parsePriceList } from '../../services/issuer-concentration-report';
 import { formatIssuerConcentrationReport } from '../../output/issuer-concentration-report';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -16,10 +17,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   else process.stdout.write(out + '\n');
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 export function registerDevMakeemCommands(program: Command): void {
@@ -59,7 +60,7 @@ export function registerDevMakeemCommands(program: Command): void {
           minProtocolVersion,
         });
         emit(report, options, formatSorobanNetworkCompatReport(report));
-        if (report.status === 'failed') process.exit(1);
+        if (report.status === 'failed') process.exit(ExitCode.INVALID_INPUT);
       },
     );
 
@@ -83,7 +84,7 @@ export function registerDevMakeemCommands(program: Command): void {
           horizonUrl: options.horizon,
         });
         emit(report, options, formatPaymentDestinationReadinessReport(report));
-        if (report.status === 'failed') process.exit(1);
+        if (report.status === 'failed') process.exit(ExitCode.INVALID_INPUT);
       },
     );
 
@@ -107,7 +108,7 @@ export function registerDevMakeemCommands(program: Command): void {
           networkPassphrase: options.passphrase,
         });
         emit(report, options, formatOperationSourceAuditReport(report));
-        if (report.status === 'failed') process.exit(1);
+        if (report.status === 'failed') process.exit(ExitCode.INVALID_INPUT);
       },
     );
 
@@ -129,7 +130,7 @@ export function registerDevMakeemCommands(program: Command): void {
           try {
             valuation = { currency: options.currency ?? '', prices: parsePriceList(options.prices) };
           } catch (err) {
-            fail(err instanceof Error ? err.message : String(err), options.json);
+            fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
           }
         }
         const report = await reportIssuerConcentration({
@@ -138,7 +139,7 @@ export function registerDevMakeemCommands(program: Command): void {
           valuation,
         });
         emit(report, options, formatIssuerConcentrationReport(report));
-        if (report.status === 'failed') process.exit(1);
+        if (report.status === 'failed') process.exit(ExitCode.INVALID_INPUT);
       },
     );
 }

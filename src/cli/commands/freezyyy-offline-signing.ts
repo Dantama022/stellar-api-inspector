@@ -6,10 +6,11 @@ import {
   importSignedEnvelope,
   validateSigningPackage,
 } from '../../services/freezyyy-offline-signing-package';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
-function fail(message: string): never {
+function fail(message: string, exitCode: number = ExitCode.INVALID_INPUT): never {
   process.stderr.write(`Error: ${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 /** Offline-only commands: no network access, no secret keys, no submission. */
@@ -37,7 +38,7 @@ export function registerFreezyyyOfflineSigningCommands(program: Command): void {
       try {
         parsed = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
       } catch (err) {
-        fail(`Cannot read package: ${err instanceof Error ? err.message : String(err)}`);
+        fail(`Cannot read package: ${err instanceof Error ? err.message : String(err)}`, exitCodeForError(err));
       }
       const result = importSignedEnvelope(parsed, signedXdr);
       if (!result.ok) fail(result.error);
@@ -57,7 +58,7 @@ export function registerFreezyyyOfflineSigningCommands(program: Command): void {
       try {
         parsed = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
       } catch (err) {
-        fail(`Cannot read package: ${err instanceof Error ? err.message : String(err)}`);
+        fail(`Cannot read package: ${err instanceof Error ? err.message : String(err)}`, exitCodeForError(err));
       }
       const result = validateSigningPackage(parsed);
       if (!result.ok) fail(result.error);

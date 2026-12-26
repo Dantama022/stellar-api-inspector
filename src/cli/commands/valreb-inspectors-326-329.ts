@@ -9,6 +9,7 @@ import {
   formatOperationSources,
   parseLedgerArtifacts,
 } from '../../services/valreb-op-source-distribution';
+import { exitCodeForError } from '../exit-codes';
 
 function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): void {
   try {
@@ -16,9 +17,9 @@ function run<T>(json: boolean | undefined, fn: () => T, fmt: (d: T) => string): 
     process.stdout.write(json ? JSON.stringify({ ok: true, data }, null, 2) + '\n' : fmt(data) + '\n');
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (json) outputJsonError(msg);
+    if (json) outputJsonError(msg, exitCodeForError(e));
     else process.stderr.write(`Error: ${msg}\n`);
-    process.exitCode = 1;
+    process.exitCode = exitCodeForError(e);
   }
 }
 

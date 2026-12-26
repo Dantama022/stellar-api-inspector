@@ -16,6 +16,7 @@ import { auditTrustlineLifecycle } from '../../services/trustline-lifecycle-audi
 import { formatTrustlineLifecycleAuditReport } from '../../output/trustline-lifecycle-audit-report';
 import { analyzeStellarCoreUpgradeReadiness } from '../../services/stellar-core-upgrade-readiness';
 import { formatStellarCoreUpgradeReadinessReport } from '../../output/stellar-core-upgrade-readiness-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -28,10 +29,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readStdin(): Promise<string> {
@@ -76,9 +77,9 @@ export function registerKcee0901Commands(program: Command): void {
             prices: options.prices,
           });
           emit(result, options, formatAccountPortfolioConcentrationReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -118,7 +119,7 @@ export function registerKcee0901Commands(program: Command): void {
           compareHash: options.compareHash,
         });
         emit(result, options, formatTxReplayProtectionAuditReport(result));
-        if (result.summary.errors > 0) process.exitCode = 1;
+        if (result.summary.errors > 0) reportFindings('error');
       },
     );
 
@@ -152,9 +153,9 @@ export function registerKcee0901Commands(program: Command): void {
             assetIssuer: options.assetIssuer,
           });
           emit(result, options, formatTrustlineLifecycleAuditReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -181,7 +182,7 @@ export function registerKcee0901Commands(program: Command): void {
           configPath: options.config,
         });
         emit(result, options, formatStellarCoreUpgradeReadinessReport(result));
-        if (result.summary.errors > 0) process.exitCode = 1;
+        if (result.summary.errors > 0) reportFindings('error');
       },
     );
 }

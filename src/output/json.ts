@@ -7,6 +7,7 @@
  * - Progress and diagnostic messages go to stderr only
  */
 
+import { profiler } from '../utils/execution-profiler';
 import { getCancellation } from '../utils/cancellation';
 import { ExitCode } from '../utils/exit-codes';
 import { logger } from '../utils/logger';
@@ -100,7 +101,12 @@ export type JsonEnvelope<T> = JsonSuccessEnvelope<T> | JsonErrorEnvelope;
  * metadata, viewer payloads, analytics exports) so formatting stays consistent.
  */
 export function serializeJson(value: unknown, pretty = true): string {
-  return JSON.stringify(value, null, pretty ? 2 : undefined);
+  return profiler.measure('report-generation', () =>
+    JSON.stringify(value, null, pretty ? 2 : undefined),
+  );
+}
+
+/**
  * Structured response size diagnostics (ISSUE-366).
  *
  * Units: all sizes are reported in bytes. `compressedBytes` is only present

@@ -15,11 +15,12 @@ import {
   loadProtocolReleaseDataset,
 } from '../../services/protocol-upgrade-timeline';
 import { formatProtocolUpgradeTimeline } from '../../output/protocol-upgrade-timeline-report';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${chalk.red(message)}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function parseSequence(value: string, label: string, json?: boolean): number {
@@ -71,7 +72,7 @@ export function registerProtocolUpgradeTimelineCommands(program: Command): void 
           try {
             releaseDataset = loadProtocolReleaseDataset(options.releaseMetadata);
           } catch (err) {
-            fail((err as Error).message, options.json);
+            fail((err as Error).message, options.json, exitCodeForError(err));
           }
         }
 
@@ -81,7 +82,7 @@ export function registerProtocolUpgradeTimelineCommands(program: Command): void 
             ? inspectProtocolUpgradeTimelineOffline(options.input, start, end, { maxRange, releaseDataset })
             : await inspectProtocolUpgradeTimelineOnline(options.horizon, start, end, { maxRange, releaseDataset });
         } catch (err) {
-          fail((err as Error).message, options.json);
+          fail((err as Error).message, options.json, exitCodeForError(err));
         }
 
         const out = options.json

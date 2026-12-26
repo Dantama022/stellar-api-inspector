@@ -19,6 +19,7 @@ import { inspectTransactionHistoryEntry } from '../../services/transaction-histo
 import { formatTransactionHistoryEntryInspectionReport } from '../../output/transaction-history-entry-inspection-report';
 import { inspectTransactionHistoryResult } from '../../services/transaction-history-result-inspection';
 import { formatTransactionHistoryResultInspectionReport } from '../../output/transaction-history-result-inspection-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -35,10 +36,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readXdr(
@@ -54,7 +55,7 @@ function readXdr(
     } catch (err) {
       fail(
         `Unable to read ${label} file '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-        json,
+        json, exitCodeForError(err),
       );
     }
   }
@@ -90,9 +91,9 @@ export function registerDantama022XdrCommands(program: Command): void {
         try {
           const report = inspectLedgerEntryChange({ xdrBase64: xdr });
           emit(report, options, formatLedgerEntryChangeInspectionReport(report));
-          if (report.summary.errors > 0) process.exitCode = 1;
+          if (report.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -121,9 +122,9 @@ export function registerDantama022XdrCommands(program: Command): void {
         try {
           const report = inspectTransactionMeta({ xdrBase64: xdr });
           emit(report, options, formatTransactionMetaInspectionReport(report));
-          if (report.summary.errors > 0) process.exitCode = 1;
+          if (report.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -152,9 +153,9 @@ export function registerDantama022XdrCommands(program: Command): void {
         try {
           const report = inspectTransactionHistoryEntry({ xdrBase64: xdr });
           emit(report, options, formatTransactionHistoryEntryInspectionReport(report));
-          if (report.summary.errors > 0) process.exitCode = 1;
+          if (report.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );
@@ -203,7 +204,7 @@ export function registerDantama022XdrCommands(program: Command): void {
             } catch (err) {
               fail(
                 `Unable to read history entry file '${options.historyEntry}': ${err instanceof Error ? err.message : String(err)}`,
-                options.json,
+                options.json, exitCodeForError(err),
               );
             }
           } else {
@@ -217,9 +218,9 @@ export function registerDantama022XdrCommands(program: Command): void {
             historyEntryXdrBase64,
           });
           emit(report, options, formatTransactionHistoryResultInspectionReport(report));
-          if (report.summary.errors > 0) process.exitCode = 1;
+          if (report.summary.errors > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );

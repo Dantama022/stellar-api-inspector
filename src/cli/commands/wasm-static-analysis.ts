@@ -19,6 +19,7 @@ import {
   formatMemoryAccessReport,
   formatMemoryGrowthReport,
 } from '../../output/wasm-static-analysis-report';
+import { ExitCode, exitCodeForError } from '../exit-codes';
 
 interface CommonOptions {
   json?: boolean;
@@ -35,10 +36,10 @@ function emit(data: unknown, options: CommonOptions, text: string): void {
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function parseIndex(value: string | undefined, flag: string, json?: boolean): number | undefined {
@@ -57,7 +58,7 @@ function run<T>(
     const report = analyze(fs.readFileSync(file));
     emit(report, options, format(report));
   } catch (err) {
-    fail(`WASM analysis failed: ${err instanceof Error ? err.message : String(err)}`, options.json);
+    fail(`WASM analysis failed: ${err instanceof Error ? err.message : String(err)}`, options.json, exitCodeForError(err));
   }
 }
 

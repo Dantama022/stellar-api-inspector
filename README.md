@@ -282,7 +282,7 @@ The command runs three JSON-RPC calls concurrently to the endpoint:
 
 `getNetwork` and `getLatestLedger` are treated as **optional** — if the node doesn't support them the inspection still succeeds and those fields are shown as `Unknown`.
 
-Unreachable endpoints or HTTP errors exit with code `1` and display a clear error message.
+Unreachable endpoints or HTTP errors exit with code `3` and display a clear error message.
 
 ```bash
 # JSON output — all fields serialized, ideal for monitoring pipelines
@@ -923,7 +923,7 @@ npm run dev -- ledger 57000000 --json --output ledger-57000000.json
 
 When the ledger is unknown to the Horizon node (commonly a future or
 not-yet-finalized sequence number), the CLI prints a clear error,
-emits an `ok: false` JSON envelope with code `1`, and exits without
+emits an `ok: false` JSON envelope with a non-zero code, and exits without
 silently hanging. Input validation rejects non-numeric or non-positive
 sequences before any network call is made.
 
@@ -1748,6 +1748,11 @@ npm run dev -- ledger-op-distribution ./fixtures/ledger-1.xdr --include-tx-hashe
 
 This report focuses on operation type distribution only; it does not analyze operation results, operation ordering, or asset flows.
 
+### CLI Behavior
+- [Exit codes](docs/exit-codes.md) for scripts and CI, including `--fail-on`
+- [Configuration profiles](docs/config-profiles.md) for switching between networks
+- [Execution profiling](docs/execution-profiling.md) with `--profile`
+- [Shell completion](docs/shell-completion.md) for Bash, Zsh and Fish
 ### Local Network Integration Tests
 
 Run the inspector against a disposable Stellar network on your own machine instead of public endpoints (requires Docker):

@@ -15,6 +15,7 @@ import { diffTxEnvelopes } from '../../services/tx-envelope-diff';
 import { formatTxEnvelopeDiffReport } from '../../output/tx-envelope-diff-report';
 import { compareHorizonNetworkHealth } from '../../services/horizon-network-health-compare';
 import { formatHorizonNetworkHealthCompareReport } from '../../output/horizon-network-health-compare-report';
+import { ExitCode, reportFindings } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -26,10 +27,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readStdin(): Promise<string> {
@@ -68,7 +69,7 @@ export function registerTransactionHorizonDiagnosticsCommands(program: Command):
         horizonUrl: options.horizon,
       });
       emit(result, options, formatTxPreconditionsAuditReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 
   program
@@ -87,7 +88,7 @@ export function registerTransactionHorizonDiagnosticsCommands(program: Command):
         networkPassphrase: options.passphrase,
       });
       emit(result, options, formatTxOperationDependencyVizReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 
   program
@@ -112,7 +113,7 @@ export function registerTransactionHorizonDiagnosticsCommands(program: Command):
         networkPassphrase: options.passphrase,
       });
       emit(result, options, formatTxEnvelopeDiffReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 
   program
@@ -130,6 +131,6 @@ export function registerTransactionHorizonDiagnosticsCommands(program: Command):
         concurrency: Number.isFinite(concurrency) ? concurrency : 4,
       });
       emit(result, options, formatHorizonNetworkHealthCompareReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 }

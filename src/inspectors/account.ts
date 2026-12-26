@@ -2,7 +2,7 @@ import { Horizon } from '@stellar/stellar-sdk';
 import { logger } from '../utils/logger';
 import { horizonServerOptions } from '../utils/urls';
 import { TrustlineAuditResult, auditTrustlines } from '../services/trustline-audit';
-import { isTimeoutError } from '../utils/timeout';
+import { recordHandledError } from '../cli/exit-codes';
 
 export interface AccountAuditResult {
   accountId: string;
@@ -123,6 +123,7 @@ export async function auditAccount(
       trustlineAudit,
     };
   } catch (err: unknown) {
+    recordHandledError(err);
     if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Account audit failed for ${accountId}: ${message}`);

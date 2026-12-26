@@ -14,6 +14,7 @@ import {
   LedgerKeyInput,
 } from '../../services/soroban-ledger-snapshot-export';
 import { formatSorobanLedgerSnapshotReport } from '../../output/soroban-ledger-snapshot-export-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -34,10 +35,10 @@ function emit(
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`Error: ${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readJsonFile<T>(filePath: string, json?: boolean): T {
@@ -47,7 +48,7 @@ function readJsonFile<T>(filePath: string, json?: boolean): T {
   } catch (err) {
     return fail(
       `Unable to read file '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
   try {
@@ -55,7 +56,7 @@ function readJsonFile<T>(filePath: string, json?: boolean): T {
   } catch (err) {
     return fail(
       `Invalid JSON in '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
-      json,
+      json, exitCodeForError(err),
     );
   }
 }
@@ -161,9 +162,9 @@ export function registerIssue428Commands(program: Command): void {
 
           emit(report, options, formatSorobanLedgerSnapshotReport(report));
 
-          if (report.summary.errorCount > 0) process.exitCode = 1;
+          if (report.summary.errorCount > 0) reportFindings('error');
         } catch (err) {
-          fail(err instanceof Error ? err.message : String(err), options.json);
+          fail(err instanceof Error ? err.message : String(err), options.json, exitCodeForError(err));
         }
       },
     );

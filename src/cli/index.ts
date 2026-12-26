@@ -34,7 +34,6 @@ import { registerValreb001Commands } from './commands/valreb001';
 import { registerValrebInspectors326329 } from './commands/valreb-inspectors-326-329';
 import { registerOverlayBatchInspectionCommands } from './commands/overlay-batch-inspection';
 import { registerLedgerOverlayInspectionCommands } from './commands/ledger-overlay-inspection';
-import { registerOverlayFixtureWasmCommands } from './commands/overlay-fixture-wasm';
 import { registerOverlayAnalysisCommands } from './commands/overlay-analysis';
 import { registerRdjReports317320 } from './commands/rdj-reports-317-320';
 import { registerValrebAuditCommands } from './commands/valreb-audits';
@@ -71,13 +70,14 @@ import { outputJsonError } from '../output/json';
 import { inspectSorobanContract } from '../services/soroban-contract';
 import { inspectNetworkPassphrase } from '../services/network-validator';
 import { fetchOperations } from '../services/operations';
+import {
+  formatClaimableBalanceReport,
+  formatOffersReport,
+  inspectAccountOffers,
+  inspectClaimableBalance,
+} from '../services/account-market';
 import { inspectSorobanTransaction, validateTransactionHash } from '../inspectors/soroban-tx';
 import { fetchTrades } from '../services/trades';
-import { compareEndpoints } from '../services/endpoint-inspector';
-import {
-  analyzeTransaction,
-  validateTransactionHash as validateTxHash,
-} from '../services/transaction-analyzer';
 import {
   formatLiquidityPoolReport,
   formatSponsorshipReport,
@@ -123,6 +123,7 @@ import { formatAssetMetadataAuditReport } from '../output/asset-metadata-audit-r
 import { inspectTls } from '../services/tls-inspector';
 import { registerDevMakeemCommands } from './commands/dev-makeem';
 import { registerMakeemHorizonDiagCommands } from './commands/makeem-horizon-diag';
+import { registerAccountAssetDiagnosticsCommands } from './commands/account-asset-diagnostics';
 import { registerThanosmexcCommands } from './commands/thanosmexc';
 import { registerMakeemReports322325Commands } from './commands/makeem-reports-322-325';
 import { registerSepCompliance2Commands } from './commands/sep-compliance-2';
@@ -135,21 +136,6 @@ import { registerTransactionHorizonDiagnosticsCommands } from './commands/transa
 import { registerEmeka12Commands } from './commands/emeka-12';
 import { inspectContractEnvMeta } from '../services/contract-env-meta';
 import { formatContractEnvMetaReport } from '../output/contract-env-meta-report';
-import { verifyTransactionSignatures } from '../services/signature-verifier';
-import { verifyWasmIntegrity } from '../services/wasm-integrity';
-import { inspectSep30Recovery } from '../inspectors/sep30-recovery-inspection';
-import { auditContractSpec } from '../inspectors/contract-spec-audit';
-import { auditSep12Kyc } from '../inspectors/sep12-kyc-audit';
-import { inspectSep7Uri } from '../inspectors/sep7-uri-inspector';
-import { registerSepComplianceCommands } from './commands/sep-compliance';
-import { inspectCoreMetrics } from '../services/core-metrics-inspection';
-import { formatCoreMetricsReport } from '../output/core-metrics-report';
-import { validateCoreMetricsExport } from '../services/core-metrics-validation';
-import { formatCoreMetricsValidationReport } from '../output/core-metrics-validation-report';
-import { inspectScpState } from '../services/scp-state-inspection';
-import { formatScpStateReport } from '../output/scp-state-report';
-import { auditAdminEndpoints } from '../services/admin-endpoint-audit';
-import { formatAdminEndpointAuditReport } from '../output/admin-endpoint-audit-report';
 import { auditProcessRuntime } from '../services/stellar-core-process-runtime';
 import { formatProcessRuntimeReport } from '../output/stellar-core-process-runtime-report';
 import { inspectCoreLogs, LogLevel as CoreLogLevel } from '../services/stellar-core-log-inspection';
@@ -172,17 +158,18 @@ import { registerStorageCostProjectionCommand } from './commands/storage-cost-pr
 import { registerLocalNetCommands } from './commands/local-net';
 import { registerTxSlaMonitorCommands } from './commands/tx-sla-monitor';
 import dotenv from 'dotenv';
+import { ExitCode, exitCodeForError, exitCodeForMissingResult, reportFindings } from './exit-codes';
+import { lazyFunction, registerOptional, unavailableModules } from './optional-modules';
+import { configureRuntime, installProcessHandlers, runCommand } from './runtime';
+import { registerCompletionCommand } from './commands/completion';
+import { registerConfigProfileCommands } from './commands/config-profiles';
+import { profiler } from '../utils/execution-profiler';
 import { registerDevdaveAssignedCommands } from './commands/devdave-assigned';
 import { registerFrancisAssignedCommands } from './commands/francis-assigned';
 import { registerOgunAssignedCommands } from './commands/ogun-assigned';
 import { registerUdokaAssignedCommands } from './commands/udoka-assigned';
 import { registerEmmanuellruth55Commands } from './commands/emmanuellruth55-gif';
-import { assessRecoveryReadiness } from '../services/recovery-readiness';
 import { formatRecoveryReadinessReport } from '../output/recovery-readiness-report';
-import { analyzeTransactionDependencyGraph } from '../services/transaction-dependency-graph';
-import { formatDependencyGraphReport } from '../output/transaction-dependency-graph-report';
-import { attributeWorkflowCosts } from '../services/workflow-cost-attribution';
-import { formatWorkflowCostReport } from '../output/workflow-cost-attribution-report';
 import { registerOgunu7747Commands } from './commands/ogunu7747';
 import { registerLedgerOperationTypeDistributionCommands } from './commands/ledger-operation-type-distribution';
 import { registerIssue538Commands } from './commands/issue-538';
@@ -207,6 +194,76 @@ import { registerWasmSectionAuditCommands } from './commands/wasm-section-audit'
 import { registerWasmValidationAuditCommands } from './commands/wasm-validation-audit';
 import { registerWasmCompatibilityAuditCommands } from './commands/wasm-compatibility-audit';
 import { registerWasmInstructionAuditCommands } from './commands/wasm-instruction-audit';
+
+// These modules are missing or have missing dependencies, so they are only loaded when used.
+const inspectCoreMetrics = lazyFunction(
+  'core-metrics',
+  () => require('../services/core-metrics-inspection').inspectCoreMetrics,
+);
+const formatCoreMetricsReport = lazyFunction(
+  'core-metrics',
+  () => require('../output/core-metrics-report').formatCoreMetricsReport,
+);
+const validateCoreMetricsExport = lazyFunction(
+  'core-metrics-validate',
+  () => require('../services/core-metrics-validation').validateCoreMetricsExport,
+);
+const formatCoreMetricsValidationReport = lazyFunction(
+  'core-metrics-validate',
+  () => require('../output/core-metrics-validation-report').formatCoreMetricsValidationReport,
+);
+const inspectScpState = lazyFunction(
+  'core-scp-state',
+  () => require('../services/scp-state-inspection').inspectScpState,
+);
+const formatScpStateReport = lazyFunction(
+  'core-scp-state',
+  () => require('../output/scp-state-report').formatScpStateReport,
+);
+const auditAdminEndpoints = lazyFunction(
+  'core-admin-endpoints',
+  () => require('../services/admin-endpoint-audit').auditAdminEndpoints,
+);
+const formatAdminEndpointAuditReport = lazyFunction(
+  'core-admin-endpoints',
+  () => require('../output/admin-endpoint-audit-report').formatAdminEndpointAuditReport,
+);
+const assessRecoveryReadiness = lazyFunction(
+  'recovery-readiness',
+  () => require('../services/recovery-readiness').assessRecoveryReadiness,
+);
+const compareEndpoints = lazyFunction(
+  'endpoint comparison',
+  () => require('../services/endpoint-inspector').compareEndpoints,
+);
+const analyzeTransaction = lazyFunction(
+  'transaction analysis',
+  () => require('../services/transaction-analyzer').analyzeTransaction,
+);
+const validateTxHash = lazyFunction(
+  'transaction analysis',
+  () => require('../services/transaction-analyzer').validateTransactionHash,
+);
+const analyzeTransactionResult = lazyFunction(
+  'transaction result analysis',
+  () => require('../services/transaction-result-analyzer').analyzeTransactionResult,
+);
+const analyzeTransactionDependencyGraph = lazyFunction(
+  'tx-dependency-graph',
+  () => require('../services/transaction-dependency-graph').analyzeTransactionDependencyGraph,
+);
+const formatDependencyGraphReport = lazyFunction(
+  'tx-dependency-graph',
+  () => require('../output/transaction-dependency-graph-report').formatDependencyGraphReport,
+);
+const attributeWorkflowCosts = lazyFunction(
+  'workflow-cost-attribution',
+  () => require('../services/workflow-cost-attribution').attributeWorkflowCosts,
+);
+const formatWorkflowCostReport = lazyFunction(
+  'workflow-cost-attribution',
+  () => require('../output/workflow-cost-attribution-report').formatWorkflowCostReport,
+);
 import { registerApiSchemaValidatorCommands } from './commands/api-schema-validator';
 import { registerDiagnosticReportTemplateCommands } from './commands/diagnostic-report-templates';
 import { registerDiagnosticReportViewerCommands } from './commands/diagnostic-report-viewer';
@@ -334,7 +391,9 @@ function writeResult(
   // Policy: nothing produced after cancellation is written as a finished report.
   if (getCancellation().isCancelled) return;
   if (options.json) {
-    const jsonStr = JSON.stringify({ ok: true, data }, null, 2);
+    const jsonStr = profiler.measure('report-generation', () =>
+      JSON.stringify({ ok: true, data }, null, 2),
+    );
     if (options.output) {
       fs.writeFileSync(options.output, jsonStr, 'utf8');
       // File save confirmation goes to stderr so stdout stays clean
@@ -365,7 +424,11 @@ registerValreb001Commands(program);
 registerValrebInspectors326329(program);
 registerOverlayBatchInspectionCommands(program);
 registerLedgerOverlayInspectionCommands(program);
-registerOverlayFixtureWasmCommands(program);
+registerOptional(
+  program,
+  'overlay-fixture-wasm',
+  () => require('./commands/overlay-fixture-wasm').registerOverlayFixtureWasmCommands,
+);
 registerOverlayAnalysisCommands(program);
 registerRdjReports317320(program);
 registerValrebAuditCommands(program);
@@ -394,9 +457,9 @@ program
 
     const validation = validateHorizonUrl(url);
     if (!validation.valid) {
-      if (options.json) outputJsonError(validation.error!);
+      if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
       logger.error(validation.error!);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
     }
 
     const spinner = makeSpinner(`Connecting to Horizon endpoint: ${url}`, !!options.json).start();
@@ -404,8 +467,8 @@ program
 
     if (info.status === 'offline') {
       spinner.fail(`Horizon endpoint is offline or unreachable: ${url}`);
-      if (options.json) outputJsonError(`Horizon endpoint is offline or unreachable: ${url}`);
-      process.exit(1);
+      if (options.json) outputJsonError(`Horizon endpoint is offline or unreachable: ${url}`, ExitCode.SERVICE_UNAVAILABLE);
+      process.exit(ExitCode.SERVICE_UNAVAILABLE);
     }
 
     // Run the TLS/SSL security inspection alongside the fee stats request.
@@ -550,9 +613,9 @@ program
     // Validate URL before touching the network
     const validation = validateSorobanUrl(url);
     if (!validation.valid) {
-      if (options.json) outputJsonError(validation.error!);
+      if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
       logger.error(validation.error!);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
     }
 
     const spinner = makeSpinner(`Querying Soroban RPC: ${url}`, !!options.json).start();
@@ -562,8 +625,8 @@ program
       const reason = info.error ? `: ${info.error}` : '';
       spinner.fail(`Soroban RPC endpoint is offline or unreachable${reason}`);
       if (options.json)
-        outputJsonError(`Soroban RPC endpoint is offline or unreachable: ${url}${reason}`);
-      process.exit(1);
+        outputJsonError(`Soroban RPC endpoint is offline or unreachable: ${url}${reason}`, ExitCode.SERVICE_UNAVAILABLE);
+      process.exit(ExitCode.SERVICE_UNAVAILABLE);
     }
 
     spinner.succeed(`Soroban inspection complete.`);
@@ -617,9 +680,9 @@ program
     for (const candidate of [url, options.compare].filter((value): value is string => !!value)) {
       const validation = validateSorobanUrl(candidate);
       if (!validation.valid) {
-        if (options.json) outputJsonError(validation.error!);
+        if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
         logger.error(validation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
     }
 
@@ -696,7 +759,7 @@ program
     }
 
     writeResult(outputData, options, text);
-    if (unavailable) process.exitCode = 1;
+    if (unavailable) process.exitCode = ExitCode.SERVICE_UNAVAILABLE;
   });
 
 // ---------------------------------------------------------------------------
@@ -715,9 +778,9 @@ program
     // Validate URL before touching the network
     const validation = validateRpcUrl(url);
     if (!validation.valid) {
-      if (options.json) outputJsonError(validation.error!);
+      if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
       logger.error(validation.error!);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
     }
 
     const spinner = makeSpinner(`Inspecting RPC capabilities: ${url}`, !!options.json).start();
@@ -726,8 +789,8 @@ program
     if (info.status === 'offline') {
       const reason = info.error ? `: ${info.error}` : '';
       spinner.fail(`RPC endpoint is offline or unreachable${reason}`);
-      if (options.json) outputJsonError(`RPC endpoint is offline or unreachable: ${url}${reason}`);
-      process.exit(1);
+      if (options.json) outputJsonError(`RPC endpoint is offline or unreachable: ${url}${reason}`, ExitCode.SERVICE_UNAVAILABLE);
+      process.exit(ExitCode.SERVICE_UNAVAILABLE);
     }
 
     spinner.succeed(`RPC capabilities inspection complete.`);
@@ -840,8 +903,8 @@ program
       if (!audit) {
         spinner.fail(`Failed to load account from Horizon endpoint. Ensure address is valid.`);
         if (options.json)
-          outputJsonError('Failed to load account from Horizon endpoint. Ensure address is valid.');
-        process.exit(1);
+          outputJsonError('Failed to load account from Horizon endpoint. Ensure address is valid.', exitCodeForMissingResult());
+        process.exit(exitCodeForMissingResult());
       }
 
       spinner.succeed(`Account audit complete.`);
@@ -987,9 +1050,9 @@ program
       const historyDepth = Number(options.historyDepth);
       if (!validation.valid || !Number.isInteger(historyDepth) || historyDepth < 0) {
         const message = validation.error ?? 'History depth must be a non-negative integer';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -1025,9 +1088,9 @@ program
       if (options.json) logger.setJsonMode(true);
       const validation = validateDestinationAuditIds(sourceAccount, destinationAccount);
       if (!validation.valid) {
-        if (options.json) outputJsonError(validation.error!);
+        if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
         logger.error(validation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -1046,9 +1109,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1062,7 +1125,6 @@ registerRdjAuditInspectorsCommands(program);
 registerTxSetPhaseCommands(program);
 registerSequenceNumberEncodingCommands(program);
 registerOgunu7747Commands(program);
-registerStellarCoreOpsCommands(program);
 registerEmeka12Commands(program);
 
 program
@@ -1101,9 +1163,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1128,9 +1190,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1158,9 +1220,9 @@ program
       const ledgerSequence = Number.parseInt(sequence, 10);
       if (!Number.isFinite(ledgerSequence) || ledgerSequence <= 0) {
         const message = 'Ledger sequence must be a positive integer';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -1177,23 +1239,23 @@ program
           // outputJsonError writes the envelope AND terminates. Skip the
           // trailing spinner/logger/process.exit so we don't produce
           // duplicate stderr/stdout under both real and mocked execution.
-          outputJsonError(message);
+          outputJsonError(message, exitCodeForError(err));
           return;
         }
         spinner.fail(message);
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
 
       if (!result) {
         const message = `Ledger ${ledgerSequence} not found on Horizon endpoint ${options.horizon}.`;
         if (options.json) {
-          outputJsonError(message);
+          outputJsonError(message, ExitCode.INVALID_INPUT);
           return;
         }
         spinner.fail(message);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       spinner.succeed(`Ledger ${ledgerSequence} retrieved.`);
@@ -1232,8 +1294,8 @@ program
       const stats = await inspectHorizonFeeStats(options.horizon);
       if (!stats) {
         spinner.fail('Failed to fetch network fee statistics from Horizon.');
-        if (options.json) outputJsonError('Failed to fetch network fee statistics from Horizon.');
-        process.exit(1);
+        if (options.json) outputJsonError('Failed to fetch network fee statistics from Horizon.', ExitCode.SERVICE_UNAVAILABLE);
+        process.exit(ExitCode.SERVICE_UNAVAILABLE);
       }
 
       spinner.succeed('Network fee statistics retrieved.');
@@ -1245,9 +1307,9 @@ program
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       spinner.fail(message);
-      if (options.json) outputJsonError(message);
+      if (options.json) outputJsonError(message, exitCodeForError(err));
       logger.error(message);
-      process.exit(1);
+      process.exit(exitCodeForError(err));
     }
   });
 
@@ -1266,9 +1328,9 @@ program
     const parsed = parseAsset(asset);
     if (!parsed.asset || parsed.asset.type === 'native') {
       const message = parsed.error || 'Please provide a non-native asset in CODE:ISSUER format';
-      if (options.json) outputJsonError(message);
+      if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
       logger.error(message);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
     }
 
     const spinner = makeSpinner(`Fetching asset ${asset}...`, !!options.json).start();
@@ -1276,8 +1338,8 @@ program
 
     if (!result) {
       spinner.fail(`Asset not found: ${asset}`);
-      if (options.json) outputJsonError(`Asset not found: ${asset}`);
-      process.exit(1);
+      if (options.json) outputJsonError(`Asset not found: ${asset}`, exitCodeForMissingResult());
+      process.exit(exitCodeForMissingResult());
     }
 
     spinner.succeed(`Asset ${result.label} retrieved.`);
@@ -1331,17 +1393,17 @@ program
 
       const rpcValidation = validateSorobanUrl(options.rpc);
       if (!rpcValidation.valid) {
-        if (options.json) outputJsonError(rpcValidation.error!);
+        if (options.json) outputJsonError(rpcValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(rpcValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const ttlWarningLedgers = Number.parseInt(options.ttlWarningLedgers, 10);
       if (!Number.isFinite(ttlWarningLedgers) || ttlWarningLedgers < 0) {
         const message = '--ttl-warning-ledgers must be a non-negative integer';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -1375,9 +1437,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1435,9 +1497,9 @@ program
       if (hasNetworkArtifact) {
         const validation = validateSorobanUrl(options.rpc);
         if (!validation.valid) {
-          if (options.json) outputJsonError(validation.error!);
+          if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
           logger.error(validation.error!);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
       }
 
@@ -1455,9 +1517,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1490,17 +1552,17 @@ program
 
       const validation = validateHorizonUrl(options.horizon);
       if (!validation.valid) {
-        if (options.json) outputJsonError(validation.error!);
+        if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
         logger.error(validation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const limit = Number.parseInt(options.limit, 10);
       if (!Number.isFinite(limit) || limit <= 0) {
         const message = '--limit must be a positive integer';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner('Fetching Horizon operations...', !!options.json).start();
@@ -1537,9 +1599,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1577,9 +1639,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1612,9 +1674,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1647,9 +1709,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1708,9 +1770,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -1844,11 +1906,15 @@ program
 
       if (urls.length === 0) {
         const message = 'At least one endpoint URL is required';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
+      const timeout = Number.parseInt(options.timeout ?? '10000', 10);
+      if (!Number.isFinite(timeout) || timeout <= 0) {
+        const message = '--timeout must be a positive integer (milliseconds)';
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
       let timeout: number | undefined;
       try {
         timeout =
@@ -1859,7 +1925,7 @@ program
         const message = err instanceof Error ? err.message : String(err);
         if (options.json) outputJsonError(message);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -1869,15 +1935,15 @@ program
 
       const result = await compareEndpoints(urls, { timeout });
 
-      const onlineCount = result.endpoints.filter((e) => e.status === 'online').length;
+      const onlineCount = result.endpoints.filter((e: any) => e.status === 'online').length;
 
       // Always show spinner status — even when some endpoints fail
       if (onlineCount === result.endpoints.length) {
         spinner.succeed('All endpoints responded successfully.');
       } else if (onlineCount === 0) {
         spinner.fail('All endpoints are offline or unreachable.');
-        if (options.json) outputJsonError('All endpoints are offline or unreachable.');
-        process.exit(1);
+        if (options.json) outputJsonError('All endpoints are offline or unreachable.', ExitCode.SERVICE_UNAVAILABLE);
+        process.exit(ExitCode.SERVICE_UNAVAILABLE);
       } else {
         spinner.succeed(
           `${onlineCount}/${result.endpoints.length} endpoints online, ` +
@@ -1960,7 +2026,7 @@ program
       }
       if (result.differences.hasOfflineEndpoints) {
         text += chalk.yellow(
-          `\n⚠ ${result.endpoints.filter((e) => e.status === 'offline').length} endpoint(s) are offline or unreachable.\n`,
+          `\n⚠ ${result.endpoints.filter((e: any) => e.status === 'offline').length} endpoint(s) are offline or unreachable.\n`,
         );
       }
 
@@ -1980,24 +2046,14 @@ program
 
 registerDevMakeemCommands(program);
 registerMakeemHorizonDiagCommands(program);
-registerSepComplianceCommands(program);
+registerOptional(
+  program,
+  'sep-compliance',
+  () => require('./commands/sep-compliance').registerSepComplianceCommands,
+);
 registerSepCompliance2Commands(program);
 registerSepCompliance3Commands(program);
 registerSepCompliance4Commands(program);
-registerWasmStaticAnalysisCommands(program);
-registerWasmBinaryCommands(program);
-registerWasmStaticAnalysisCommands(program);
-registerWasmBinaryCommands(program);
-registerWasmSectionAuditCommands(program);
-registerWasmStaticAnalysisCommands(program);
-registerWasmBinaryCommands(program);
-registerWasmSectionAuditCommands(program);
-registerWasmValidationAuditCommands(program);
-registerWasmStaticAnalysisCommands(program);
-registerWasmBinaryCommands(program);
-registerWasmSectionAuditCommands(program);
-registerWasmValidationAuditCommands(program);
-registerWasmCompatibilityAuditCommands(program);
 registerWasmStaticAnalysisCommands(program);
 registerWasmBinaryCommands(program);
 registerWasmSectionAuditCommands(program);
@@ -2007,6 +2063,7 @@ registerWasmInstructionAuditCommands(program);
 registerRpcDiagnosticsCommands(program);
 registerAccountAssetDiagnosticsCommands(program);
 registerThanosmexcCommands(program);
+registerTransactionHorizonDiagnosticsCommands(program);
 registerMakeemReports322325Commands(program);
 
 
@@ -2032,16 +2089,16 @@ program
 
       const baseParsed = parseAsset(baseAsset);
       if (!baseParsed.asset) {
-        if (options.json) outputJsonError(baseParsed.error!);
+        if (options.json) outputJsonError(baseParsed.error!, ExitCode.INVALID_INPUT);
         logger.error(baseParsed.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const counterParsed = parseAsset(counterAsset);
       if (!counterParsed.asset) {
-        if (options.json) outputJsonError(counterParsed.error!);
+        if (options.json) outputJsonError(counterParsed.error!, ExitCode.INVALID_INPUT);
         logger.error(counterParsed.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -2053,8 +2110,8 @@ program
 
       if (!summary) {
         spinner.fail('Failed to fetch order book from Horizon.');
-        if (options.json) outputJsonError('Failed to fetch order book from Horizon.');
-        process.exit(1);
+        if (options.json) outputJsonError('Failed to fetch order book from Horizon.', ExitCode.SERVICE_UNAVAILABLE);
+        process.exit(ExitCode.SERVICE_UNAVAILABLE);
       }
 
       spinner.succeed('Order book retrieved.');
@@ -2111,9 +2168,9 @@ program
 
     if (!result.decoded) {
       const msg = result.error || 'Failed to decode transaction envelope';
-      if (options.json) outputJsonError(msg);
+      if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
       logger.error(msg);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
     }
 
     const decoded = result.decoded;
@@ -2176,9 +2233,9 @@ program
 
     const result = analyzeFeeBumpTransaction(xdr, options.network);
     if (!result.analysis) {
-      if (options.json) outputJsonError(result.error);
+      if (options.json) outputJsonError(result.error, ExitCode.INVALID_INPUT);
       logger.error(result.error);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
       return;
     }
 
@@ -2274,9 +2331,9 @@ program
       if (!accountId.startsWith('G') || accountId.length !== 56) {
         const message =
           'Invalid Stellar account ID. Must be a 56-character string starting with G.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -2288,8 +2345,8 @@ program
 
       if (!result) {
         spinner.fail('Failed to load account from Horizon. Ensure the address is valid.');
-        if (options.json) outputJsonError('Account not found or Horizon unreachable');
-        process.exit(1);
+        if (options.json) outputJsonError('Account not found or Horizon unreachable', exitCodeForMissingResult());
+        process.exit(exitCodeForMissingResult());
       }
 
       spinner.succeed('Account flags retrieved.');
@@ -2369,9 +2426,9 @@ program
     const result = inspectNetworkPassphrase(options.passphrase);
 
     if (!result.ok) {
-      if (options.json) outputJsonError(result.error);
+      if (options.json) outputJsonError(result.error, ExitCode.INVALID_INPUT);
       logger.error(result.error);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
     }
 
     let text = `\n${chalk.bold.green('=== Stellar Network Passphrase Inspection ===')}\n\n`;
@@ -2404,9 +2461,9 @@ program
 
     const validation = validateTxTestConfig(process.env);
     if (!validation.valid || !validation.config) {
-      if (options.json) outputJsonError(validation.error!);
+      if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
       logger.error(validation.error!);
-      process.exit(1);
+      process.exit(ExitCode.INVALID_INPUT);
     }
 
     const spinner = makeSpinner('Running transaction submission test...', !!options.json).start();
@@ -2415,9 +2472,9 @@ program
     if (!result.success) {
       spinner.fail(`Transaction test failed: ${result.error}`);
       if (options.json) {
-        outputJsonError(result.error || 'Transaction test failed');
+        outputJsonError(result.error || 'Transaction test failed', exitCodeForError(new Error(result.error)));
       }
-      process.exit(1);
+      process.exit(exitCodeForError(new Error(result.error)));
     }
 
     spinner.succeed('Transaction submitted successfully.');
@@ -2472,31 +2529,31 @@ program
 
       if (!Number.isFinite(startSeq) || startSeq <= 0) {
         const message = 'Start sequence must be a positive integer';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (!Number.isFinite(endSeq) || endSeq <= 0) {
         const message = 'End sequence must be a positive integer';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (endSeq < startSeq) {
         const message = 'End sequence must be greater than or equal to start sequence';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const maxRange = Number.parseInt(options.maxRange, 10);
       if (!Number.isFinite(maxRange) || maxRange <= 0) {
         const message = '--max-range must be a positive integer';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -2567,9 +2624,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -2602,33 +2659,33 @@ program
 
       const validation = validateHorizonUrl(options.horizon);
       if (!validation.valid) {
-        if (options.json) outputJsonError(validation.error!);
+        if (options.json) outputJsonError(validation.error!, ExitCode.INVALID_INPUT);
         logger.error(validation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const baseParsed = parseAsset(baseAsset);
       if (!baseParsed.asset) {
         const msg = baseParsed.error!;
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
         logger.error(msg);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const counterParsed = parseAsset(counterAsset);
       if (!counterParsed.asset) {
         const msg = counterParsed.error!;
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
         logger.error(msg);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const limit = Number.parseInt(options.limit, 10);
       if (!Number.isFinite(limit) || limit <= 0) {
         const msg = '--limit must be a positive integer';
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
         logger.error(msg);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -2699,9 +2756,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -2727,17 +2784,17 @@ program
       // Validate hash format before touching the network
       const hashValidation = validateTransactionHash(hash);
       if (!hashValidation.valid) {
-        if (options.json) outputJsonError(hashValidation.error!);
+        if (options.json) outputJsonError(hashValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(hashValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       // Validate RPC URL
       const rpcValidation = validateSorobanUrl(options.rpc);
       if (!rpcValidation.valid) {
-        if (options.json) outputJsonError(rpcValidation.error!);
+        if (options.json) outputJsonError(rpcValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(rpcValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -2750,15 +2807,15 @@ program
       // ── Offline / unknown error ──────────────────────────────────────────
       if (result.status === 'UNKNOWN') {
         spinner.fail(`Failed to reach Soroban RPC: ${result.error}`);
-        if (options.json) outputJsonError(result.error ?? 'Unknown error');
-        process.exit(1);
+        if (options.json) outputJsonError(result.error ?? 'Unknown error', ExitCode.SERVICE_UNAVAILABLE);
+        process.exit(ExitCode.SERVICE_UNAVAILABLE);
       }
 
       // ── Not found ────────────────────────────────────────────────────────
       if (result.status === 'NOT_FOUND') {
         spinner.fail(`Transaction not found: ${hash}`);
-        if (options.json) outputJsonError(result.error ?? 'Transaction not found');
-        process.exit(1);
+        if (options.json) outputJsonError(result.error ?? 'Transaction not found', ExitCode.INVALID_INPUT);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       // ── Pending ──────────────────────────────────────────────────────────
@@ -2887,9 +2944,9 @@ program
 
       const hashValidation = validateTxHash(hash);
       if (!hashValidation.valid) {
-        if (options.json) outputJsonError(hashValidation.error!);
+        if (options.json) outputJsonError(hashValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(hashValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -2953,9 +3010,9 @@ program
             ? message
             : `Horizon transaction lookup failed: ${message}. Check the --horizon endpoint and confirm the transaction is available in its history.`;
         spinner.fail(diagnostic);
-        if (options.json) outputJsonError(diagnostic);
+        if (options.json) outputJsonError(diagnostic, exitCodeForError(err));
         logger.error(diagnostic);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -2983,9 +3040,9 @@ program
       // Validate hash format before touching the network
       const hashValidation = validateTxHash(hash);
       if (!hashValidation.valid) {
-        if (options.json) outputJsonError(hashValidation.error!);
+        if (options.json) outputJsonError(hashValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(hashValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -3043,8 +3100,8 @@ program
           text += formatTable(movementRows);
         }
 
-        if (analysis.operations.some((op) => !op.supported)) {
-          const unsupportedCount = analysis.operations.filter((op) => !op.supported).length;
+        if (analysis.operations.some((op: any) => !op.supported)) {
+          const unsupportedCount = analysis.operations.filter((op: any) => !op.supported).length;
           text += chalk.yellow(
             `\n⚠ ${unsupportedCount} operation(s) are not supported by the analyzer.\n`,
           );
@@ -3054,9 +3111,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -3081,9 +3138,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -3121,9 +3178,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -3175,17 +3232,17 @@ program
         const fs2 = await import('fs');
         if (!fs2.existsSync(options.file)) {
           const msg = `Targets file not found: ${options.file}`;
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
         const raw = fs2.readFileSync(options.file, 'utf8');
         const parsed = parseBatchTargets(raw);
         if (parsed.errors.length > 0) {
           const msg = `Targets file parse errors:\n${parsed.errors.join('\n')}`;
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
         targets = parsed.targets;
       } else if (options.targets) {
@@ -3193,22 +3250,22 @@ program
           targets = JSON.parse(options.targets);
         } catch {
           const msg = 'Could not parse --targets JSON. Expected an array of {type, id, label?} objects.';
-          if (options.json) outputJsonError(msg);
+          if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
           logger.error(msg);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
       } else {
         const msg = 'Provide targets via --file or --targets.';
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
         logger.error(msg);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if ((targets as unknown[]).length === 0) {
         const msg = 'No targets to inspect.';
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
         logger.error(msg);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const concurrency = Math.max(1, parseInt(options.concurrency, 10) || 5);
@@ -3265,7 +3322,7 @@ program
           text += `${chalk.red('✗')} [${r.type}] ${r.label}\n  ${chalk.gray(r.error ?? 'unknown error')}\n`;
         }
         writeResult(result, options, text);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       writeResult(result, options, text);
@@ -3298,16 +3355,16 @@ program
 
       const xdrValidation = validateEnvelopeXdr(envelopeXdr);
       if (!xdrValidation.valid) {
-        if (options.json) outputJsonError(xdrValidation.error!);
+        if (options.json) outputJsonError(xdrValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(xdrValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const rpcValidation = validateSorobanUrl(options.rpc);
       if (!rpcValidation.valid) {
-        if (options.json) outputJsonError(rpcValidation.error!);
+        if (options.json) outputJsonError(rpcValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(rpcValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -3410,7 +3467,7 @@ program
       }
 
       writeResult(result, options, text);
-      if (result.status === 'error' || result.status === 'unknown') process.exit(1);
+      if (result.status === 'error' || result.status === 'unknown') process.exit(ExitCode.INVALID_INPUT);
     },
   );
 
@@ -3459,16 +3516,16 @@ program
 
       if (horizonUrls.length + rpcUrls.length < 1) {
         const msg = 'Provide at least one endpoint via --horizon or --rpc.';
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
         logger.error(msg);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (horizonUrls.length + rpcUrls.length < 2) {
         const msg = 'Provide at least two endpoints total to perform a consistency comparison.';
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, ExitCode.INVALID_INPUT);
         logger.error(msg);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const lagThreshold = parseInt(options.lagThreshold, 10) || 3;
@@ -3546,7 +3603,7 @@ program
       }
 
       writeResult(result, options, text);
-      if (!result.consistent) process.exit(1);
+      if (!result.consistent) process.exit(ExitCode.INVALID_INPUT);
     },
   );
 
@@ -3590,9 +3647,9 @@ program
 
       const rpcValidation = validateSorobanUrl(options.rpc);
       if (!rpcValidation.valid) {
-        if (options.json) outputJsonError(rpcValidation.error!);
+        if (options.json) outputJsonError(rpcValidation.error!, ExitCode.INVALID_INPUT);
         logger.error(rpcValidation.error!);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const ttlWarningLedgers = parseInt(options.ttlWarningLedgers, 10) || 17280;
@@ -3616,9 +3673,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
 
       if (result.attentionRequired.length > 0) {
@@ -3674,7 +3731,7 @@ program
       }
 
       writeResult(result, options, text);
-      if (result.attentionRequired.length > 0) process.exit(1);
+      if (result.attentionRequired.length > 0) process.exit(ExitCode.INVALID_INPUT);
     },
   );
 
@@ -3700,15 +3757,15 @@ program
 
       const { asset, error: assetError } = parseAsset(assetArg);
       if (!asset || assetError) {
-        if (options.json) outputJsonError(assetError ?? 'Invalid asset format');
+        if (options.json) outputJsonError(assetError ?? 'Invalid asset format', ExitCode.INVALID_INPUT);
         logger.error(assetError ?? 'Invalid asset format');
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (asset.type === 'native') {
-        if (options.json) outputJsonError('XLM has no issuer; use a CODE:ISSUER asset.');
+        if (options.json) outputJsonError('XLM has no issuer; use a CODE:ISSUER asset.', ExitCode.INVALID_INPUT);
         logger.error('XLM has no issuer; use a CODE:ISSUER asset.');
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -3719,8 +3776,8 @@ program
       const result = await auditIssuerAuthorization(options.horizon, asset);
       if (!result) {
         spinner.fail('Issuer authorization audit failed.');
-        if (options.json) outputJsonError('Issuer authorization audit failed.');
-        process.exit(1);
+        if (options.json) outputJsonError('Issuer authorization audit failed.', ExitCode.INVALID_INPUT);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       spinner.succeed('Issuer authorization audit complete.');
@@ -3759,9 +3816,9 @@ program
       if (options.json) logger.setJsonMode(true);
 
       const fail = (message: string): never => {
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       };
 
       if (!isValidIssuerId(issuer)) {
@@ -3838,9 +3895,9 @@ program
       if (options.json) logger.setJsonMode(true);
 
       const fail = (message: string): never => {
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       };
 
       if (!isValidAccountId(accountId)) {
@@ -3915,9 +3972,9 @@ program
       if (options.json) logger.setJsonMode(true);
 
       const fail = (message: string): never => {
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       };
 
       if (!isValidSignerAccountId(accountId)) {
@@ -4001,8 +4058,8 @@ program
 
       if (!result) {
         spinner.fail('Sequence audit failed.');
-        if (options.json) outputJsonError('Sequence audit failed.');
-        process.exit(1);
+        if (options.json) outputJsonError('Sequence audit failed.', ExitCode.INVALID_INPUT);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       spinner.succeed('Sequence audit complete.');
@@ -4010,7 +4067,7 @@ program
       writeResult(result, options, text);
 
       const failed = result.checks.some((c) => c.status === 'fail');
-      if (failed) process.exitCode = 1;
+      if (failed) reportFindings('error');
     },
   );
 
@@ -4039,14 +4096,14 @@ program
       const toSeq = parseInt(toArg, 10);
 
       if (!Number.isInteger(fromSeq) || fromSeq < 0) {
-        if (options.json) outputJsonError('from must be a non-negative integer ledger sequence.');
+        if (options.json) outputJsonError('from must be a non-negative integer ledger sequence.', ExitCode.INVALID_INPUT);
         logger.error('from must be a non-negative integer ledger sequence.');
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
       if (!Number.isInteger(toSeq) || toSeq < fromSeq) {
-        if (options.json) outputJsonError('to must be an integer >= from.');
+        if (options.json) outputJsonError('to must be an integer >= from.', ExitCode.INVALID_INPUT);
         logger.error('to must be an integer >= from.');
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4057,15 +4114,15 @@ program
       const result = await analyzeLedgerGaps(options.horizon, fromSeq, toSeq);
       if (!result) {
         spinner.fail('Ledger gap analysis failed.');
-        if (options.json) outputJsonError('Ledger gap analysis failed.');
-        process.exit(1);
+        if (options.json) outputJsonError('Ledger gap analysis failed.', ExitCode.INVALID_INPUT);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       spinner.succeed('Ledger gap analysis complete.');
       const text = formatLedgerGapReport(result);
       writeResult(result, options, text);
 
-      if (result.sequenceGaps.length > 0) process.exitCode = 1;
+      if (result.sequenceGaps.length > 0) reportFindings('error');
     },
   );
 
@@ -4098,15 +4155,15 @@ program
 
       const { asset, error: assetError } = parseAsset(assetArg);
       if (!asset || assetError) {
-        if (options.json) outputJsonError(assetError ?? 'Invalid asset format');
+        if (options.json) outputJsonError(assetError ?? 'Invalid asset format', ExitCode.INVALID_INPUT);
         logger.error(assetError ?? 'Invalid asset format');
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       if (asset.type === 'native') {
-        if (options.json) outputJsonError('XLM has no issuer metadata to audit. Use a CODE:ISSUER asset.');
+        if (options.json) outputJsonError('XLM has no issuer metadata to audit. Use a CODE:ISSUER asset.', ExitCode.INVALID_INPUT);
         logger.error('XLM has no issuer metadata to audit. Use a CODE:ISSUER asset.');
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       let suppliedMetadata: AssetMetadataInput | undefined;
@@ -4114,9 +4171,9 @@ program
         try {
           suppliedMetadata = JSON.parse(options.metadata) as AssetMetadataInput;
         } catch {
-          if (options.json) outputJsonError('--metadata value is not valid JSON.');
+          if (options.json) outputJsonError('--metadata value is not valid JSON.', ExitCode.INVALID_INPUT);
           logger.error('--metadata value is not valid JSON.');
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
       }
 
@@ -4128,15 +4185,15 @@ program
       const result = await auditAssetMetadata(options.horizon, asset, suppliedMetadata);
       if (!result) {
         spinner.fail('Asset metadata audit failed.');
-        if (options.json) outputJsonError('Asset metadata audit failed.');
-        process.exit(1);
+        if (options.json) outputJsonError('Asset metadata audit failed.', ExitCode.INVALID_INPUT);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       spinner.succeed('Asset metadata audit complete.');
       const text = formatAssetMetadataAuditReport(result);
       writeResult(result, options, text);
 
-      if (result.hasInconsistencies) process.exitCode = 1;
+      if (result.hasInconsistencies) reportFindings('error');
     },
   );
 
@@ -4167,9 +4224,9 @@ program
 
       if (!files || files.length === 0) {
         const message = 'Provide at least one Prometheus metrics snapshot file.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const thresholds: Record<string, number> = {};
@@ -4177,18 +4234,18 @@ program
         const separator = entry.indexOf('=');
         if (separator <= 0) {
           const message = `Invalid --threshold value "${entry}". Expected metric=value.`;
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
           logger.error(message);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
         const metric = entry.slice(0, separator).trim();
         const rawValue = entry.slice(separator + 1).trim();
         const numeric = Number(rawValue);
         if (!metric || !Number.isFinite(numeric)) {
           const message = `Invalid --threshold value "${entry}". Expected metric=value with a finite number.`;
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
           logger.error(message);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
         thresholds[metric] = numeric;
       }
@@ -4205,9 +4262,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4231,9 +4288,9 @@ program
 
       if (!files || files.length === 0) {
         const message = 'Provide at least one Prometheus metrics export file to validate.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4245,13 +4302,13 @@ program
         const report = await validateCoreMetricsExport({ files });
         spinner.succeed('Metrics validation complete.');
         writeResult(report, options, formatCoreMetricsValidationReport(report));
-        if (report.summary.errors > 0) process.exitCode = 1;
+        if (report.summary.errors > 0) reportFindings('error');
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4275,9 +4332,9 @@ program
 
       if (!files || files.length === 0) {
         const message = 'Provide at least one SCP diagnostic file.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4292,9 +4349,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4324,9 +4381,9 @@ program
 
       if (!config) {
         const message = 'Provide a Stellar Core configuration file to audit.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4341,13 +4398,13 @@ program
         });
         spinner.succeed('Administrative endpoint audit complete.');
         writeResult(report, options, formatAdminEndpointAuditReport(report));
-        if (report.summary.highSeverity > 0) process.exitCode = 1;
+        if (report.summary.highSeverity > 0) reportFindings('error');
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4378,9 +4435,9 @@ program
       const pid = Number.parseInt(pidStr, 10);
       if (!Number.isInteger(pid) || pid <= 0) {
         const message = `Invalid pid '${pidStr}'. Provide a positive integer process id.`;
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const toBytes = (mb: string | undefined): number | undefined => {
@@ -4409,9 +4466,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4449,9 +4506,9 @@ program
 
       if (!files || files.length === 0) {
         const message = 'Provide at least one Stellar Core log file to inspect.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const validLevels = ['trace', 'debug', 'info', 'warning', 'error', 'fatal'];
@@ -4460,9 +4517,9 @@ program
         const normalized = options.level.toLowerCase();
         if (!validLevels.includes(normalized)) {
           const message = `Invalid --level '${options.level}'. Expected one of: ${validLevels.join(', ')}.`;
-          if (options.json) outputJsonError(message);
+          if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
           logger.error(message);
-          process.exit(1);
+          process.exit(ExitCode.INVALID_INPUT);
         }
         minLevel = normalized as CoreLogLevel;
       }
@@ -4487,9 +4544,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4515,9 +4572,9 @@ program
 
       if (!config) {
         const message = 'Provide a Stellar Core configuration file to audit.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner('Auditing Stellar Core configuration compatibility...', !!options.json).start();
@@ -4532,9 +4589,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4592,9 +4649,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4618,9 +4675,9 @@ program
 
       if (!files || files.length === 0) {
         const message = 'Provide at least one Stellar Core configuration file to audit.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4634,14 +4691,19 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
 
 registerEmmanuellruth55Commands(program);
+registerOptional(
+  program,
+  'ledger-operation-type-distribution',
+  () => require('./commands/ledger-operation-type-distribution').registerLedgerOperationTypeDistributionCommands,
+);
 registerSdkInteropCommands(program);
 registerTransactionLifecycleCommands(program);
 registerAssetVerificationProfileCommands(program);
@@ -4695,9 +4757,9 @@ program
 
       if (!accountId) {
         const message = 'Provide an account ID to assess.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4720,9 +4782,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4760,9 +4822,9 @@ program
       const allInputs = [...(inputs ?? []), ...(options.envelope ?? []), ...(options.description ?? [])];
       if (allInputs.length === 0) {
         const message = 'Provide at least one transaction envelope or description input.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4784,9 +4846,9 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
@@ -4822,9 +4884,9 @@ program
       const allInputs = [...(inputs ?? []), ...(options.hash ?? []), ...(options.record ?? [])];
       if (allInputs.length === 0) {
         const message = 'Provide at least one transaction hash or transaction record.';
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, ExitCode.INVALID_INPUT);
         logger.error(message);
-        process.exit(1);
+        process.exit(ExitCode.INVALID_INPUT);
       }
 
       const spinner = makeSpinner(
@@ -4845,32 +4907,29 @@ program
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         spinner.fail(message);
-        if (options.json) outputJsonError(message);
+        if (options.json) outputJsonError(message, exitCodeForError(err));
         logger.error(message);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     },
   );
 
-// ---------------------------------------------------------------------------
-// ISSUE-369: API Schema Compatibility Validator
-// ---------------------------------------------------------------------------
-registerApiSchemaValidatorCommands(program);
 
-// ---------------------------------------------------------------------------
-// ISSUE-370: Diagnostic Report Templates
-// ---------------------------------------------------------------------------
-registerDiagnosticReportTemplateCommands(program);
 
-// ---------------------------------------------------------------------------
-// ISSUE-371: Interactive Diagnostic Report Viewer
-// ---------------------------------------------------------------------------
-registerDiagnosticReportViewerCommands(program);
 
-// ---------------------------------------------------------------------------
-// ISSUE-372: Local Command Usage Analytics
-// ---------------------------------------------------------------------------
-registerUsageAnalyticsCommands(program);
+
+registerCompletionCommand(program);
+registerConfigProfileCommands(program);
+
+if (unavailableModules().length > 0) {
+  program.addHelpText(
+    'after',
+    `\nNot available in this build: ${unavailableModules().join(', ')}`,
+  );
+}
+
+configureRuntime(program);
+installProcessHandlers();
 
 // Timeout policy: precedence is command flags > global flags > environment > defaults
 // ---------------------------------------------------------------------------
@@ -4922,19 +4981,12 @@ program.hook('preAction', (thisCommand, actionCommand) => {
 });
 
 if (process.argv.length <= 2) {
-  runInteractiveMode(process.argv, async (argv) => {
-    await program.parseAsync(argv);
-  }).catch((err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.error(message);
-    process.exit(1);
+  runInteractiveMode(process.argv, (argv) => runCommand(program, argv)).catch((err: unknown) => {
+    logger.error(err instanceof Error ? err.message : String(err));
+    process.exit(exitCodeForError(err, ExitCode.INTERNAL_ERROR));
   });
 } else {
-  program.parseAsync(process.argv).catch((err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.error(message);
-    process.exit(1);
-  });
+  void runCommand(program, process.argv);
 }
 
 main().catch((err: unknown) => {

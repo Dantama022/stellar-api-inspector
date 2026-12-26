@@ -25,6 +25,7 @@ import {
   formatWasmImportsExportsReport,
   formatWasmStackAuditReport,
 } from '../../output/wasm-validation-audit-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 interface CommonOptions {
   json?: boolean;
@@ -42,10 +43,10 @@ function emit(data: unknown, options: CommonOptions, text: string): void {
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readWasmFile(file: string, json?: boolean): Buffer {
@@ -98,11 +99,11 @@ export function registerWasmValidationAuditCommands(program: Command): void {
             functionIndex,
           });
           emit(report, options, formatWasmElementRefsReport(report));
-          if (!report.valid) process.exitCode = 1;
+          if (!report.valid) reportFindings('error');
         } catch (err) {
           fail(
             `WASM element reference audit failed: ${err instanceof Error ? err.message : String(err)}`,
-            options.json,
+            options.json, exitCodeForError(err),
           );
         }
       },
@@ -133,11 +134,11 @@ export function registerWasmValidationAuditCommands(program: Command): void {
           name: options.name,
         });
         emit(report, options, formatWasmImportsExportsReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM import/export audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });
@@ -168,11 +169,11 @@ export function registerWasmValidationAuditCommands(program: Command): void {
           severity: options.severity as 'all' | ValidationAuditSeverity | undefined,
         });
         emit(report, options, formatWasmControlFlowReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM control-flow audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });
@@ -203,11 +204,11 @@ export function registerWasmValidationAuditCommands(program: Command): void {
           severity: options.severity as 'all' | ValidationAuditSeverity | undefined,
         });
         emit(report, options, formatWasmStackAuditReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM operand stack audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });

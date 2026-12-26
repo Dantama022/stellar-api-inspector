@@ -42,6 +42,7 @@ import { inspectSep14Payload } from '../../services/sep14-compliance-inspection'
 import { formatSep14ComplianceInspectionReport } from '../../output/sep14-compliance-inspection-report';
 import { inspectSep13Payload } from '../../services/sep13-account-identification-inspection';
 import { formatSep13AccountIdentificationInspectionReport } from '../../output/sep13-account-identification-inspection-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Local helpers (mirror the pattern used by dev-makeem.ts)
@@ -58,10 +59,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readStdin(): Promise<string> {
@@ -120,7 +121,7 @@ export function registerSepCompliance2Commands(program: Command): void {
             raw = await fs.promises.readFile(options.file, 'utf8');
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            fail(`Could not read recovery file: ${msg}`, options.json);
+            fail(`Could not read recovery file: ${msg}`, options.json, exitCodeForError(err));
           }
         }
         if (raw === undefined && options.stdin) {
@@ -138,10 +139,10 @@ export function registerSepCompliance2Commands(program: Command): void {
             result.findings.filter((f) => f.severity === 'error' || f.severity === 'critical')
               .length;
           emit(result, options, formatSep30RecoveryAuditReport(result));
-          if (errors > 0) process.exitCode = 1;
+          if (errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );
@@ -206,10 +207,10 @@ export function registerSepCompliance2Commands(program: Command): void {
             envelopeXdr: options.tx,
           });
           emit(result, options, formatSep8ApproveInspectionReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );
@@ -247,7 +248,7 @@ export function registerSepCompliance2Commands(program: Command): void {
             payload = await fs.promises.readFile(options.file, 'utf8');
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            fail(`Could not read payload file: ${msg}`, options.json);
+            fail(`Could not read payload file: ${msg}`, options.json, exitCodeForError(err));
           }
         }
         if (payload === undefined && options.stdin) {
@@ -257,10 +258,10 @@ export function registerSepCompliance2Commands(program: Command): void {
         try {
           const result = await inspectSep14Payload({ payload });
           emit(result, options, formatSep14ComplianceInspectionReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );
@@ -298,7 +299,7 @@ export function registerSepCompliance2Commands(program: Command): void {
             payload = await fs.promises.readFile(options.file, 'utf8');
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            fail(`Could not read payload file: ${msg}`, options.json);
+            fail(`Could not read payload file: ${msg}`, options.json, exitCodeForError(err));
           }
         }
         if (payload === undefined && options.stdin) {
@@ -308,10 +309,10 @@ export function registerSepCompliance2Commands(program: Command): void {
         try {
           const result = await inspectSep13Payload({ payload });
           emit(result, options, formatSep13AccountIdentificationInspectionReport(result));
-          if (result.summary.errors > 0) process.exitCode = 1;
+          if (result.summary.errors > 0) reportFindings('error');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          fail(msg, options.json);
+          fail(msg, options.json, exitCodeForError(err));
         }
       },
     );

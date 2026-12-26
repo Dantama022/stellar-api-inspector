@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 import { normalizeHorizonUrl } from '../utils/urls';
 import { RateLimitInfo, parseRateLimitHeaders } from '../utils/rate-limit';
 import { ParsedAsset, assetToHorizonParams, formatAssetLabel } from '../utils/assets';
+import { recordHandledError } from '../cli/exit-codes';
 import { isTimeoutError, timedFetch } from '../utils/timeout';
 
 export interface HorizonInfo {
@@ -239,6 +240,7 @@ export async function fetchAsset(
       },
     };
   } catch (err: unknown) {
+    recordHandledError(err);
     if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Failed to fetch Horizon asset info: ${message}`);

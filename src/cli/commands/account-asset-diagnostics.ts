@@ -15,6 +15,7 @@ import { reportAccountActivityAnomalies } from '../../services/account-activity-
 import { formatAccountActivityAnomalyReport } from '../../output/account-activity-anomaly-report';
 import { diagnoseHorizonStreaming } from '../../services/horizon-streaming-diagnostics';
 import { formatHorizonStreamingDiagnosticsReport } from '../../output/horizon-streaming-diagnostics-report';
+import { ExitCode, reportFindings } from '../exit-codes';
 
 function emit(data: unknown, options: { json?: boolean; output?: string }, text: string): void {
   const out = options.json ? JSON.stringify({ ok: true, data }, null, 2) : text;
@@ -26,10 +27,10 @@ function emit(data: unknown, options: { json?: boolean; output?: string }, text:
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 export function registerAccountAssetDiagnosticsCommands(program: Command): void {
@@ -50,7 +51,7 @@ export function registerAccountAssetDiagnosticsCommands(program: Command): void 
         assetCode: options.asset,
       });
       emit(result, options, formatAccountAuthClawbackAuditReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 
   program
@@ -69,7 +70,7 @@ export function registerAccountAssetDiagnosticsCommands(program: Command): void 
         assetCodes,
       });
       emit(result, options, formatAssetIssuerHomedomainAuditReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 
   program
@@ -88,7 +89,7 @@ export function registerAccountAssetDiagnosticsCommands(program: Command): void 
         limit: Number.isFinite(limit) ? limit : 50,
       });
       emit(result, options, formatAccountActivityAnomalyReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 
   program
@@ -113,6 +114,6 @@ export function registerAccountAssetDiagnosticsCommands(program: Command): void 
         connectTimeoutMs: Number.isFinite(connectTimeoutMs) ? connectTimeoutMs : 10000,
       });
       emit(result, options, formatHorizonStreamingDiagnosticsReport(result));
-      if (result.status === 'failed') process.exitCode = 1;
+      if (result.status === 'failed') reportFindings('error');
     });
 }

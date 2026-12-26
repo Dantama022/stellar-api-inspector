@@ -8,6 +8,7 @@ import fs from 'fs';
 import chalk from 'chalk';
 import { logger } from '../../utils/logger';
 import { outputJsonError } from '../../output/json';
+import { exitCodeForError } from '../exit-codes';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -605,9 +606,9 @@ export function registerEmmanuellruth55Commands(program: Command): void {
         emit(result, options, text);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, exitCodeForError(err));
         logger.error(msg);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     });
 
@@ -643,9 +644,9 @@ export function registerEmmanuellruth55Commands(program: Command): void {
         emit(result, options, text);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, exitCodeForError(err));
         logger.error(msg);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     });
 
@@ -690,9 +691,9 @@ export function registerEmmanuellruth55Commands(program: Command): void {
         emit(result, options, text);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, exitCodeForError(err));
         logger.error(msg);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     });
 
@@ -743,9 +744,9 @@ export function registerEmmanuellruth55Commands(program: Command): void {
         emit(result, options, text);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        if (options.json) outputJsonError(msg);
+        if (options.json) outputJsonError(msg, exitCodeForError(err));
         logger.error(msg);
-        process.exit(1);
+        process.exit(exitCodeForError(err));
       }
     });
 }

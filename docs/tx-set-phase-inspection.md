@@ -84,5 +84,5 @@ or `transactionCount: 0` and are not treated as errors.
 }
 ```
 
-Errors print `{ "ok": false, "error": { "message": "…" } }` and exit with code 1. A report with
-non-empty `issues` also exits with code 1.
+Errors print `{ "ok": false, "error": { "message": "…" } }` and exit with code 2. A report with
+non-empty `issues` exits with code 1.

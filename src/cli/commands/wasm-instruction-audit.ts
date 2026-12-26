@@ -29,6 +29,7 @@ import {
   formatWasmNumericAuditReport,
   formatWasmRefTableAuditReport,
 } from '../../output/wasm-instruction-audit-report';
+import { ExitCode, exitCodeForError, reportFindings } from '../exit-codes';
 
 interface CommonOptions {
   json?: boolean;
@@ -46,10 +47,10 @@ function emit(data: unknown, options: CommonOptions, text: string): void {
   }
 }
 
-function fail(message: string, json?: boolean): never {
-  if (json) outputJsonError(message);
+function fail(message: string, json?: boolean, exitCode: number = ExitCode.INVALID_INPUT): never {
+  if (json) outputJsonError(message, exitCode);
   process.stderr.write(`${message}\n`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function readWasmFile(file: string, json?: boolean): Buffer {
@@ -111,11 +112,11 @@ export function registerWasmInstructionAuditCommands(program: Command): void {
           section: options.section as 'all' | 'global' | 'data' | 'element' | undefined,
         });
         emit(report, options, formatWasmConstExprReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM constant expression audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });
@@ -150,11 +151,11 @@ export function registerWasmInstructionAuditCommands(program: Command): void {
           category: options.category as 'all' | MemoryInstructionCategory | undefined,
         });
         emit(report, options, formatWasmMemoryAuditReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM memory instruction audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });
@@ -199,11 +200,11 @@ export function registerWasmInstructionAuditCommands(program: Command): void {
           category: options.category as 'all' | NumericInstructionCategory | undefined,
         });
         emit(report, options, formatWasmNumericAuditReport(report));
-        if (!report.valid) process.exitCode = 1;
+        if (!report.valid) reportFindings('error');
       } catch (err) {
         fail(
           `WASM numeric instruction audit failed: ${err instanceof Error ? err.message : String(err)}`,
-          options.json,
+          options.json, exitCodeForError(err),
         );
       }
     });
@@ -251,11 +252,11 @@ export function registerWasmInstructionAuditCommands(program: Command): void {
             category: options.category as 'all' | RefTableInstructionCategory | undefined,
           });
           emit(report, options, formatWasmRefTableAuditReport(report));
-          if (!report.valid) process.exitCode = 1;
+          if (!report.valid) reportFindings('error');
         } catch (err) {
           fail(
             `WASM reference/table audit failed: ${err instanceof Error ? err.message : String(err)}`,
-            options.json,
+            options.json, exitCodeForError(err),
           );
         }
       },

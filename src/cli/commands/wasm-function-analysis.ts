@@ -13,6 +13,7 @@ import {
   formatFunctionIntegrity,
 } from '../../services/wasm-function-integrity';
 import { analyzeSignatureUsage, formatSignatureUsage } from '../../services/wasm-signature-usage';
+import { exitCodeForError, reportFindings } from '../exit-codes';
 
 interface OutputOptions {
   json?: boolean;
@@ -30,9 +31,9 @@ function run(options: OutputOptions, fn: () => void): void {
     fn();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (options.json) outputJsonError(message);
+    if (options.json) outputJsonError(message, exitCodeForError(err));
     logger.error(message);
-    process.exit(1);
+    process.exit(exitCodeForError(err));
   }
 }
 
@@ -88,7 +89,7 @@ export function registerWasmFunctionAnalysisCommands(program: Command): void {
       run(options, () => {
         const result = auditFunctionIntegrity(load(file));
         emit(result, options, formatFunctionIntegrity(result));
-        if (!result.valid) process.exitCode = 1;
+        if (!result.valid) reportFindings('error');
       }),
     );
 

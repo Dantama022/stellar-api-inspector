@@ -25,6 +25,7 @@ import {
   formatWasmArtifactMetadataReport,
   formatWasmDiffReport,
 } from '../../output/wasm-binary-analysis-report';
+import { exitCodeForError, reportFindings } from '../exit-codes';
 
 interface CommonOpts {
   json?: boolean;
@@ -47,9 +48,9 @@ function run(options: CommonOpts, fn: () => void): void {
     fn();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (options.json) outputJsonError(message);
+    if (options.json) outputJsonError(message, exitCodeForError(err));
     process.stderr.write(`${message}\n`);
-    process.exit(1);
+    process.exit(exitCodeForError(err));
   }
 }
 
@@ -113,7 +114,7 @@ export function registerWasmBinaryCommands(program: Command): void {
             hexContext: int(opts.hex),
           });
           emit(rep, opts, formatSectionBoundaryReport(rep));
-          if (rep.diagnostics.length) process.exitCode = 1;
+          if (rep.diagnostics.length) reportFindings('error');
         }),
     );
 
