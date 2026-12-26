@@ -1064,6 +1064,18 @@ npm run dev -- signed-payload-signer account-response.json --json
 
 The public key and payload are shown separately, with the original bytes kept as hex and base64. Weights and thresholds are not evaluated. See [docs/signed-payload-signer-inspection.md](docs/signed-payload-signer-inspection.md) for structure, finding codes and limitations.
 
+### Transaction SLA Monitoring
+
+Evaluate inclusion time, failure ratio and unresolved age against your own objectives, per workflow:
+
+```bash
+npm run dev -- tx-sla-monitor --config sla.json --observations observations.json
+npm run dev -- tx-sla-monitor --config sla.json --observations observations.json \
+  --horizon https://horizon.stellar.org --format prometheus
+```
+
+Read-only. Missing data is reported as unavailable and never counted as a violation. See [docs/tx-sla-monitor.md](docs/tx-sla-monitor.md) for the configuration schema, exit codes, assumptions and limitations.
+
 ### Home Domain DNS Resolution
 
 Inspect DNS resolution (A, AAAA, CNAME) of a Stellar home domain, either supplied directly or read from an account's `home_domain` via Horizon:
