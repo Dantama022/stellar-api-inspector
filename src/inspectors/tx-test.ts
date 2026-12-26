@@ -10,6 +10,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { createTimingBreakdown, now, elapsed, TimingBreakdown } from '../utils/timing';
 import { logger } from '../utils/logger';
+import { horizonServerOptions } from '../utils/urls';
 
 export interface TxTestConfig {
   secretKey: string;
@@ -91,7 +92,7 @@ export async function runTxTest(config: TxTestConfig): Promise<TxTestResult> {
   let responseProcessingMs = 0;
 
   try {
-    const server = new Horizon.Server(horizonUrl);
+    const server = new Horizon.Server(horizonUrl, horizonServerOptions(horizonUrl));
 
     const fetchStart = now();
     const accountRecord = await server.loadAccount(sourceAccount);

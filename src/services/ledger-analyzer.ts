@@ -1,4 +1,6 @@
 import { normalizeHorizonUrl } from '../utils/urls';
+import { collectingPartial, throwIfCancelled } from '../utils/cancellation';
+import { timedFetch, withOperationDeadline } from '../utils/timeout';
 
 export interface LedgerRecord {
   sequence: number;
@@ -43,8 +45,25 @@ export interface LedgerAnalysisOptions {
   maxRange?: number;
 }
 
-export async function analyzeLedgerRange(
+export function analyzeLedgerRange(options: LedgerAnalysisOptions): Promise<LedgerAnalysisResult> {
+  // Every page of the range shares one overall deadline.
+  return withOperationDeadline('ledger-range', () => analyzeLedgerPages(options));
+}
+
+async function analyzeLedgerPages(options: LedgerAnalysisOptions): Promise<LedgerAnalysisResult> {
+  const records: LedgerRecord[] = [];
+  return collectingPartial(
+    () => ({
+      ledgers: records.slice(),
+      requested: { startSequence: options.startSequence, endSequence: options.endSequence },
+    }),
+    () => analyzeLedgerPagesInto(options, records),
+  );
+}
+
+async function analyzeLedgerPagesInto(
   options: LedgerAnalysisOptions,
+  records: LedgerRecord[],
 ): Promise<LedgerAnalysisResult> {
   const { startSequence, endSequence } = options;
   const maxRange = options.maxRange ?? 200;
@@ -58,11 +77,14 @@ export async function analyzeLedgerRange(
     );
   }
 
-  const records: LedgerRecord[] = [];
   let cursor = String(startSequence - 1);
   let hasMore = true;
 
+  // Raw ledgers fetched so far are the partial result; aggregate statistics are
+  // never computed from an incomplete range.
   while (hasMore) {
+    // Never schedule another page once cancellation has been requested.
+    throwIfCancelled();
     const params = new URLSearchParams({
       order: 'asc',
       limit: '200',
@@ -71,7 +93,7 @@ export async function analyzeLedgerRange(
 
     const url = `${normalizedUrl}/ledgers?${params}`;
 
-    const response = await fetch(url, {
+    const response = await timedFetch(url, {
       headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
     });
 

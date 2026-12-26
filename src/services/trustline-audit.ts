@@ -1,4 +1,5 @@
 import { Horizon, StrKey } from '@stellar/stellar-sdk';
+import { horizonServerOptions } from '../utils/urls';
 
 export interface TrustlineAuditEntry {
   assetCode: string;
@@ -50,7 +51,7 @@ export async function auditTrustlines(
   horizonUrl: string,
   balances: HorizonBalanceLike[],
 ): Promise<TrustlineAuditResult> {
-  const server = new Horizon.Server(horizonUrl);
+  const server = new Horizon.Server(horizonUrl, horizonServerOptions(horizonUrl));
   const nonNative = balances.filter(
     (balance) => balance.asset_type !== 'native' && balance.asset_code && balance.asset_issuer,
   );

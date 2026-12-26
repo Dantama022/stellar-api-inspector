@@ -4,6 +4,7 @@ import { normalizeHorizonUrl } from '../utils/urls';
 import { RateLimitInfo, parseRateLimitHeaders } from '../utils/rate-limit';
 import { ParsedAsset, assetToHorizonParams, formatAssetLabel } from '../utils/assets';
 import { recordHandledError } from '../cli/exit-codes';
+import { isTimeoutError, timedFetch } from '../utils/timeout';
 
 export interface HorizonInfo {
   url: string;
@@ -98,7 +99,7 @@ export async function inspectHorizon(url: string): Promise<HorizonInfo> {
   });
 
   try {
-    const response = await fetch(`${normalizedUrl}/`, {
+    const response = await timedFetch(`${normalizedUrl}/`, {
       method: 'GET',
       headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
     });
@@ -152,6 +153,7 @@ export async function inspectHorizonFeeStats(url: string): Promise<HorizonFeeSta
     const feeStats = await server.feeStats();
     return feeStats as HorizonFeeStats;
   } catch (err: unknown) {
+    if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Failed to fetch Horizon fee stats: ${message}`);
     return null;
@@ -165,10 +167,11 @@ export async function fetchLedger(
   const normalizedUrl = normalizeHorizonUrl(url);
   let response: Response;
   try {
-    response = await fetch(`${normalizedUrl}/ledgers/${sequence}`, {
+    response = await timedFetch(`${normalizedUrl}/ledgers/${sequence}`, {
       headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
     });
   } catch (err: unknown) {
+    if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(`Failed to reach Horizon ledgers endpoint: ${message}`);
   }
@@ -201,7 +204,7 @@ export async function fetchAsset(
   query.searchParams.set('limit', '1');
 
   try {
-    const response = await fetch(query.toString(), {
+    const response = await timedFetch(query.toString(), {
       headers: { 'User-Agent': 'Stellar-API-Inspector/1.0' },
     });
 
@@ -238,6 +241,7 @@ export async function fetchAsset(
     };
   } catch (err: unknown) {
     recordHandledError(err);
+    if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Failed to fetch Horizon asset info: ${message}`);
     return null;

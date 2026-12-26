@@ -1,3 +1,9 @@
+import {
+  isTimeoutExplicit,
+  timedFetch,
+  withOperationDeadline,
+  type TimeoutPolicy,
+} from '../utils/timeout';
 import { validateHorizonUrl, normalizeHorizonUrl } from '../utils/urls';
 import { logger } from '../utils/logger';
 import {
@@ -107,21 +113,14 @@ export interface EndpointAttribution {
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
 ): Promise<[Response, number]> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
   const start = Date.now();
-  try {
-    const response = await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-    return [response, Date.now() - start];
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  const response = await timedFetch(url, init, {
+    operation: 'compare-endpoints',
+    policy: timeoutMs === undefined ? undefined : { connectMs: timeoutMs, responseMs: timeoutMs },
+  });
+  return [response, Date.now() - start];
 }
 
 /** Sentinel type used for internal offline results before the final return. */
@@ -157,7 +156,7 @@ interface HorizonSuccess {
 
 async function tryHorizon(
   url: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   captureHeaders = false,
 ): Promise<HorizonSuccess | OfflineAttempt> {
   const validation = validateHorizonUrl(url);
@@ -245,7 +244,7 @@ interface SorobanSuccess {
 async function sorobanRpcCall<T>(
   url: string,
   method: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
 ): Promise<[T, number]> {
   const [response, elapsed] = await fetchWithTimeout(
     url,
@@ -278,7 +277,7 @@ async function sorobanRpcCall<T>(
 
 async function trySoroban(
   url: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   captureHeaders = false,
 ): Promise<SorobanSuccess | OfflineAttempt> {
   try {
@@ -415,7 +414,7 @@ interface InspectResult {
 
 async function detectAndInspect(
   url: string,
-  timeoutMs: number,
+  timeoutMs: number | undefined,
   captureHeaders = false,
 ): Promise<InspectResult> {
   // ── 1. Try Horizon ──────────────────────────────────────────────────────
@@ -514,7 +513,13 @@ export async function compareEndpoints(
   urls: string[],
   options: EndpointComparisonOptions = {},
 ): Promise<EndpointComparisonResult> {
-  const timeoutMs = options.timeout ?? 10000;
+  // Historical per-request default of 10s applies unless the user configured
+  // timeouts globally (env / --connect-timeout / --response-timeout).
+  const timeoutMs = options.timeout;
+  const legacyDefault: Partial<TimeoutPolicy> = {
+    ...(isTimeoutExplicit('connectMs') ? {} : { connectMs: 10_000 }),
+    ...(isTimeoutExplicit('responseMs') ? {} : { responseMs: 10_000 }),
+  };
   const captureHeaders = options.includeHeaders === true;
   const deduplicated = [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
 
@@ -552,8 +557,15 @@ export async function compareEndpoints(
   }
 
   const inspectResults = await Promise.all(
-    orderedTargets.map((target) => detectAndInspect(target.url, timeoutMs, captureHeaders)),
+    orderedTargets.map((target) =>
+      withOperationDeadline(
+        'compare-endpoints',
+        () => detectAndInspect(target.url, timeoutMs, captureHeaders),
+        timeoutMs === undefined ? legacyDefault : {},
+      ),
+    ),
   );
+  cancel.throwIfCancelled({ endpoints: settled });
 
   // Validate network identity against the expected profile when groups were
   // provided. Endpoints whose reported network does not match the profile are

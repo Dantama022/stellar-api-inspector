@@ -1,5 +1,6 @@
 import { Horizon } from '@stellar/stellar-sdk';
 import { logger } from '../utils/logger';
+import { horizonServerOptions } from '../utils/urls';
 import { TrustlineAuditResult, auditTrustlines } from '../services/trustline-audit';
 import { recordHandledError } from '../cli/exit-codes';
 
@@ -54,7 +55,7 @@ export async function auditAccount(
   accountId: string,
 ): Promise<AccountAuditResult | null> {
   try {
-    const server = new Horizon.Server(horizonUrl);
+    const server = new Horizon.Server(horizonUrl, horizonServerOptions(horizonUrl));
     const acc = await server.loadAccount(accountId);
 
     const signers = acc.signers.map((s) => ({
@@ -92,9 +93,8 @@ export async function auditAccount(
       })),
     );
 
-    const dataEntries = Object.entries(
-      (acc as unknown as { data?: Record<string, string> }).data ?? {},
-    )
+    // The SDK exposes Horizon's `data` field as `data_attr`.
+    const dataEntries = Object.entries(acc.data_attr ?? {})
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, value]) => ({
         name,
@@ -124,6 +124,7 @@ export async function auditAccount(
     };
   } catch (err: unknown) {
     recordHandledError(err);
+    if (isTimeoutError(err)) throw err;
     const message = err instanceof Error ? err.message : String(err);
     logger.debug(`Account audit failed for ${accountId}: ${message}`);
     return null;
