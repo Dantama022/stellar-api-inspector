@@ -599,6 +599,17 @@ npm run dev -- contract C... --rpc https://soroban-testnet.stellar.org --json
 
 If the RPC node cannot be reached, malformed contract IDs are rejected up-front with a clear error, and unknown contracts return a graceful `instance.found = false` result with an explanatory warning rather than an exception.
 
+### Soroban Storage Cost Projection
+
+Estimate future storage rent for persistent and temporary contract entries from observed sizes and TTLs, live network fee settings, and explicit growth and extension assumptions. Read-only; results are estimates, not network charges.
+
+```bash
+stellar-api-inspector storage-cost-projection <contractId> --rpc https://soroban-testnet.stellar.org --days 180 --growth-percent 5
+stellar-api-inspector storage-cost-projection --input projection.json --format csv --output projection.csv
+```
+
+See [docs/storage-cost-projection.md](./docs/storage-cost-projection.md) for the input schema, cost model, and limitations.
+
 ### Soroban Contract Environment Metadata
 
 Inspect the `contractenvmetav0` custom section in a local WASM artifact without network access:
